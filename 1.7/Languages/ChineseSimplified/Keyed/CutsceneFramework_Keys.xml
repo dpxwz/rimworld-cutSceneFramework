@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <CF_SettingsCategory>Cutscene Framework (过场动画框架)</CF_SettingsCategory>
+  <CF_Setting_ShowEscHint>显示右上角 [ESC] 退出过场提示</CF_Setting_ShowEscHint>
+  <CF_Setting_ShowEscHintDesc>开启后，允许跳过的过场动画会在右上角柔和提示可按 ESC 退出（关闭提示不影响按 ESC 退出功能）。</CF_Setting_ShowEscHintDesc>
+  <CF_Setting_EnableLetterbox>允许显示上下电影宽银幕黑边 (Letterbox)</CF_Setting_EnableLetterbox>
+  <CF_Setting_EnableLetterboxDesc>关闭后将全局隐藏过场动画上下的黑色宽银幕遮幅。</CF_Setting_EnableLetterboxDesc>
+  <CF_Setting_TypewriterSpeed>打字机文字显现速度倍率: {0}</CF_Setting_TypewriterSpeed>
+  <CF_Setting_ResetDefaults>恢复默认设置</CF_Setting_ResetDefaults>
+
+  <CF_EscToSkipHint>[ESC] 退出过场</CF_EscToSkipHint>
+  <CF_DialogueContinueHint>点击 / 空格 继续 ▼</CF_DialogueContinueHint>
+</LanguageData>

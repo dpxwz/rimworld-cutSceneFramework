@@ -1,0 +1,94 @@
+using UnityEngine;
+using Verse;
+
+namespace CutsceneFramework
+{
+    /// <summary>
+    /// RPG 式文本框定义：
+    /// 带有精致边框底板、可选角色名牌、可选 Pawn 实时肖像或自定义贴图立绘、富文本安全打字机效果，
+    /// 支持放置在屏幕任意位置或世界目标旁，并支持交互点击推进（waitForInput）或定时自动推进。
+    /// </summary>
+    public class CutsceneDialogue
+    {
+        /// <summary>在时间轴上触发的秒数。</summary>
+        public float startTime = 0f;
+
+        /// <summary>
+        /// 持续秒数：
+        /// - 当 waitForInput=false 时，表示文本框自动显示的秒数（默认若 <=0 则按 3.5 秒计）。
+        /// - 当 waitForInput=true 时，默认 0 表示到达 startTime 立即暂停时间轴等待玩家点击/空格推进；
+        ///   若 > 0，则允许时间轴与镜头在 [startTime, startTime + duration] 期间继续运动（边走镜头边说话），到点后再暂停等待点击。
+        /// </summary>
+        public float duration = 0f;
+
+        /// <summary>是否暂停时间轴等待玩家点击左键 / 按空格 / 按回车进入下一句。</summary>
+        public bool waitForInput = true;
+
+        /// <summary>发言人显示名（若为空且设置了 speakerKey，会自动从 CutsceneContext 获取对应角色名）。</summary>
+        public string speaker;
+
+        /// <summary>关联 CutsceneContext 中的发言人键名（用于动态拉取 Pawn 实时肖像与角色名）。</summary>
+        public string speakerKey;
+
+        /// <summary>对话正文（支持富文本与 {VAR} 变量替换）。</summary>
+        public string text;
+
+        /// <summary>静态立绘/头像贴图路径（ContentFinder<Texture2D> 路径，可选；若绑定了 Pawn 则优先或回退使用）。</summary>
+        public string portraitPath;
+
+        /// <summary>头像显示位置（None / Left / Right）。</summary>
+        public DialoguePortraitSide portraitSide = DialoguePortraitSide.Left;
+
+        /// <summary>若使用 Pawn 实时头像，角色的朝向（默认朝南正面 Rot4.South）。</summary>
+        public Rot4 portraitRotation = Rot4.South;
+
+        /// <summary>Pawn 实时头像缩放倍率。</summary>
+        public float portraitZoom = 1.15f;
+
+        /// <summary>屏幕定位锚点预设（默认底部居中经典 RPG 对话框）。</summary>
+        public CutsceneScreenAnchor anchor = CutsceneScreenAnchor.BottomCenter;
+
+        /// <summary>
+        /// 可选归一化屏幕坐标 (0..1, 0..1)。只要 x、y >= 0，即可把 RPG 文本框摆在屏幕任意位置。
+        /// </summary>
+        public Vector2 screenPos = new Vector2(-1f, -1f);
+
+        /// <summary>像素级微调偏移。</summary>
+        public Vector2 pixelOffset = Vector2.zero;
+
+        /// <summary>可选世界目标投影（如将 RPG 小对话框挂在地图某角色或建筑旁）。</summary>
+        public CutsceneTargetSpec worldTarget;
+
+        /// <summary>文本框宽度（<= 1.0 表示屏幕宽度比例，> 1.0 表示固定像素宽度）。</summary>
+        public float boxWidth = 0.68f;
+
+        /// <summary>文本框最小高度（像素，内容多时会自动增高）。</summary>
+        public float boxMinHeight = 138f;
+
+        /// <summary>正文字号。</summary>
+        public int fontSize = 20;
+
+        /// <summary>发言人名牌字号。</summary>
+        public int speakerFontSize = 18;
+
+        /// <summary>打字机速度（每秒字符数；<= 0 表示瞬间显示全文）。</summary>
+        public float typewriterCharsPerSec = 40f;
+
+        /// <summary>打字机跳字音效 DefName（可选，留空则静音）。</summary>
+        public string tickSoundDefName;
+
+        /// <summary>文本框背景色。</summary>
+        public Color backgroundColor = new Color(0.06f, 0.08f, 0.11f, 0.92f);
+
+        /// <summary>文本框外框色。</summary>
+        public Color borderColor = new Color(0.55f, 0.62f, 0.72f, 0.92f);
+
+        /// <summary>名牌与装饰强调色。</summary>
+        public Color accentColor = new Color(0.88f, 0.73f, 0.38f, 1f);
+
+        /// <summary>正文颜色。</summary>
+        public Color textColor = new Color(0.95f, 0.96f, 0.98f, 1f);
+
+        public float EffectiveAutoDuration => duration > 0f ? duration : 3.5f;
+    }
+}

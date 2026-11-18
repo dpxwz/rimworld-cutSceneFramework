@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ModMetaData>
+  <name>Cutscene Framework</name>
+  <author>Alan</author>
+  <packageId>alan.cutsceneframework</packageId>
+  <supportedVersions>
+    <li>1.7</li>
+  </supportedVersions>
+  <modDependencies>
+    <li>
+      <packageId>brrainz.harmony</packageId>
+      <displayName>Harmony</displayName>
+      <steamWorkshopUrl>steam://url/CommunityFilePage/2009463077</steamWorkshopUrl>
+      <downloadUrl>https://github.com/pardeike/HarmonyRimWorld/releases/latest</downloadUrl>
+    </li>
+  </modDependencies>
+  <loadAfter>
+    <li>Ludeon.RimWorld</li>
+    <li>brrainz.harmony</li>
+  </loadAfter>
+  <description>一个面向 RimWorld 1.7 的通用过场动画框架（Cutscene Framework）。本身不包含剧情内容，为下游 Mod 提供 XML Def 与 C# API 双驱动的过场动画能力：进入过场自动隐藏全部 UI 并暂停游戏、支持关键帧缓动与 Catmull-Rom 平滑曲线镜头移动与缩放、任意屏幕/地图投影位置插入电影式无背景字幕与 RPG 式对话框（含打字机、角色头像与交互等待）、按 ESC 随时一键退出演出。</description>
+</ModMetaData>

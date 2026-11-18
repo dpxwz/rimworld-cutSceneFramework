@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <!--
+    内置示例过场定义（仅在开发者模式 Debug Actions -> Cutscene Framework 中手动触发，正常游玩绝不会自动触发）。
+    同时作为下游 Mod 编写 XML CutsceneDef 的完整参考模板。
+  -->
+  <CutsceneFramework.CutsceneDef>
+    <defName>CF_Demo_SplineAndDialogue</defName>
+    <label>Cutscene Framework XML 综合演示</label>
+    <pauseGame>true</pauseGame>
+    <restoreCameraOnEnd>true</restoreCameraOnEnd>
+    <restoreTimeSpeedOnEnd>true</restoreTimeSpeedOnEnd>
+    <allowEscSkip>true</allowEscSkip>
+    <showEscHint>true</showEscHint>
+    <showLetterbox>true</showLetterbox>
+    <letterboxHeightRatio>0.08</letterboxHeightRatio>
+    <trajectoryMode>CatmullRomSpline</trajectoryMode>
+
+    <!-- 开场黑幕柔和淡入 -->
+    <screenFades>
+      <li>
+        <startTime>0</startTime>
+        <duration>0.8</duration>
+        <fromColor>(0, 0, 0, 1)</fromColor>
+        <toColor>(0, 0, 0, 0)</toColor>
+        <easing>SmoothStep</easing>
+      </li>
+    </screenFades>
+
+    <!-- 离心 Catmull-Rom 平滑曲线镜头轨迹：从当前镜头平滑滑入全景 -> 弧线掠过地图 -> 推近聚焦主角特写 -->
+    <cameraTrack>
+      <li>
+        <duration>2.2</duration>
+        <to>
+          <normalizedPos>(0.35, 0.38)</normalizedPos>
+        </to>
+        <zoom>0.75</zoom>
+        <easing>SmoothStep</easing>
+      </li>
+      <li>
+        <duration>2.4</duration>
+        <to>
+          <normalizedPos>(0.62, 0.55)</normalizedPos>
+        </to>
+        <zoom>1.25</zoom>
+        <easing>Linear</easing>
+      </li>
+      <li>
+        <duration>2.2</duration>
+        <to>
+          <targetKey>hero</targetKey>
+        </to>
+        <zoom>2.3</zoom>
+        <easing>SmootherStep</easing>
+      </li>
+      <li>
+        <duration>2.0</duration>
+        <to>
+          <normalizedPos>(0.50, 0.50)</normalizedPos>
+        </to>
+        <zoom>0.95</zoom>
+        <easing>SmootherStep</easing>
+      </li>
+    </cameraTrack>
+
+    <!-- 电影式无背景字幕（支持屏幕任意位置） -->
+    <subtitles>
+      <!-- 1. 屏幕正中央大标题无背景字幕 -->
+      <li>
+        <startTime>0.3</startTime>
+        <duration>2.3</duration>
+        <fadeIn>0.45</fadeIn>
+        <fadeOut>0.45</fadeOut>
+        <text>&lt;b&gt;CUTSCENE FRAMEWORK&lt;/b&gt;</text>
+        <subText>RimWorld 1.7 通用过场动画框架 · XML 曲线轨迹演示</subText>
+        <anchor>Center</anchor>
+        <fontSize>34</fontSize>
+        <subFontSize>19</subFontSize>
+        <color>(1, 0.95, 0.82, 1)</color>
+      </li>
+
+      <!-- 2. 左上任意归一化坐标 (0.23, 0.20) 处的电影纪年无背景字幕 -->
+      <li>
+        <startTime>2.4</startTime>
+        <duration>2.4</duration>
+        <fadeIn>0.35</fadeIn>
+        <fadeOut>0.35</fadeOut>
+        <text>殖民地：{COLONY}</text>
+        <subText>区域规模 {MAP_SIZE} · Catmull-Rom 连续曲线运镜中</subText>
+        <screenPos>(0.23, 0.20)</screenPos>
+        <alignment>MiddleLeft</alignment>
+        <fontSize>24</fontSize>
+        <subFontSize>16</subFontSize>
+      </li>
+
+      <!-- 3. 底部经典电影无背景字幕 -->
+      <li>
+        <startTime>4.7</startTime>
+        <duration>2.0</duration>
+        <text>镜头正在平滑推近至动态绑定角色（2.3x 放大特写）……</text>
+        <anchor>BottomCenter</anchor>
+        <fontSize>24</fontSize>
+      </li>
+
+      <!-- 4. 收尾字幕 -->
+      <li>
+        <startTime>7.0</startTime>
+        <duration>1.8</duration>
+        <text>演示即将完成 · 随时可按 ESC 立即退出</text>
+        <anchor>BottomCenter</anchor>
+        <fontSize>23</fontSize>
+      </li>
+    </subtitles>
+
+    <!-- RPG 式对话框（支持暂停时间轴交互点击、角色实时头像与屏幕任意位置摆放） -->
+    <dialogues>
+      <li>
+        <startTime>6.8</startTime>
+        <waitForInput>true</waitForInput>
+        <speakerKey>hero</speakerKey>
+        <portraitSide>Left</portraitSide>
+        <anchor>BottomCenter</anchor>
+        <text>这段演出完全由 &lt;color=#FFD966&gt;XML CutsceneDef&lt;/color&gt; 定义！曲线镜头已经精准停在了我的位置。点击左键或按空格继续下一句。</text>
+      </li>
+      <li>
+        <startTime>6.8</startTime>
+        <waitForInput>true</waitForInput>
+        <speakerKey>hero</speakerKey>
+        <portraitSide>Right</portraitSide>
+        <screenPos>(0.66, 0.30)</screenPos>
+        <boxWidth>0.48</boxWidth>
+        <text>如你所见，RPG 文本框也可以通过 &lt;b&gt;screenPos&lt;/b&gt; 摆放在屏幕任意坐标处！再点一次即可恢复时间轴完成收尾镜头。</text>
+      </li>
+    </dialogues>
+
+    <!-- 时间轴事件（震屏与回调信号） -->
+    <events>
+      <li>
+        <time>6.75</time>
+        <eventId>HeroCloseupReached</eventId>
+        <shakeMagnitude>0.16</shakeMagnitude>
+        <shakeDuration>0.35</shakeDuration>
+      </li>
+    </events>
+  </CutsceneFramework.CutsceneDef>
+
+</Defs>

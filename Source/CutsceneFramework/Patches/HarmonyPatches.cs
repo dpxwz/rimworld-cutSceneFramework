@@ -1,0 +1,193 @@
+using HarmonyLib;
+using RimWorld;
+using UnityEngine;
+using Verse;
+
+namespace CutsceneFramework
+{
+    /// <summary>
+    /// RimWorld 1.7 Harmony 补丁集合：
+    /// 负责过场期间隐藏全部游戏 UI 与世界选中标记、锁定游戏暂停、接管镜头运动与拦截 ESC 键。
+    /// </summary>
+    internal static class HarmonyPatches
+    {
+        /// <summary>
+        /// 1. 隐藏全部游戏 UI（底部栏、殖民者顶栏、资源栏、警报、检视面板、弹窗、地图名字标签、教程框与快捷键），
+        ///    仅绘制过场动画字幕/RPG 对话框并响应 ESC 立即退出！
+        /// </summary>
+        [HarmonyPatch(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI))]
+        public static class Patch_UIRoot_Play_UIRootOnGUI
+        {
+            public static bool Prefix()
+            {
+                if (!CutsceneManager.IsPlaying)
+                {
+                    return true;
+                }
+
+                UnityGUIBugsFixer.OnGUI();
+                OriginalEventUtility.RecordOriginalEvent(Event.current);
+                Text.StartOfOnGUI();
+
+                try
+                {
+                    CutsceneManager.CutsceneOnGUI();
+                }
+                finally
+                {
+                    GUI.color = Color.white;
+                    Text.Font = GameFont.Small;
+                    Text.Anchor = TextAnchor.UpperLeft;
+                    Text.WordWrap = true;
+                    OriginalEventUtility.Reset();
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 2. 强制暂停游戏模拟（TickManager.ForcePaused = true）。
+        /// </summary>
+        [HarmonyPatch(typeof(TickManager), nameof(TickManager.ForcePaused), MethodType.Getter)]
+        public static class Patch_TickManager_ForcePaused
+        {
+            public static void Postfix(ref bool __result)
+            {
+                if (!__result && CutsceneManager.IsPlaying && CutsceneManager.ActiveSession.PauseGame)
+                {
+                    __result = true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 3. 声明过场期间玩家暂时移交控制权（自动屏蔽原版相机阻尼移动、下一名殖民者快捷键等）。
+        /// </summary>
+        [HarmonyPatch(typeof(Game), nameof(Game.PlayerHasControl), MethodType.Getter)]
+        public static class Patch_Game_PlayerHasControl
+        {
+            public static void Postfix(ref bool __result)
+            {
+                if (__result && CutsceneManager.IsPlaying)
+                {
+                    __result = false;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 4. 跳过原版相机的滚轮/WASD/中键拖拽输入处理。
+        /// </summary>
+        [HarmonyPatch(typeof(CameraDriver), nameof(CameraDriver.CameraDriverOnGUI))]
+        public static class Patch_CameraDriver_CameraDriverOnGUI
+        {
+            public static bool Prefix()
+            {
+                return !CutsceneManager.IsPlaying;
+            }
+        }
+
+        /// <summary>
+        /// 5. 接管每帧相机更新，以真实帧时间（RealTime.realDeltaTime）平滑推进轨迹移动与放大缩小。
+        /// </summary>
+        [HarmonyPatch(typeof(CameraDriver), nameof(CameraDriver.Update))]
+        public static class Patch_CameraDriver_Update
+        {
+            public static bool Prefix(CameraDriver __instance)
+            {
+                if (!CutsceneManager.IsPlaying)
+                {
+                    return true;
+                }
+
+                if (LongEventHandler.ShouldWaitForEvent)
+                {
+                    Current.SubcameraDriver?.UpdatePositions(__instance.MyCamera);
+                    return false;
+                }
+
+                CutsceneManager.UpdateFromCameraDriver();
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 6. 隐藏地图 3D 选中方框与范围圆圈叠加层。
+        /// </summary>
+        [HarmonyPatch(typeof(SelectionDrawer), nameof(SelectionDrawer.DrawSelectionOverlays))]
+        public static class Patch_SelectionDrawer_DrawSelectionOverlays
+        {
+            public static bool Prefix()
+            {
+                return !CutsceneManager.IsPlaying;
+            }
+        }
+
+        /// <summary>
+        /// 7. 隐藏房间属性高亮网格叠加层。
+        /// </summary>
+        [HarmonyPatch(typeof(EnvironmentStatsDrawer), nameof(EnvironmentStatsDrawer.DrawRoomOverlays))]
+        public static class Patch_EnvironmentStatsDrawer_DrawRoomOverlays
+        {
+            public static bool Prefix()
+            {
+                return !CutsceneManager.IsPlaying;
+            }
+        }
+
+        /// <summary>
+        /// 8. 隐藏多选殖民者移动箭头线。
+        /// </summary>
+        [HarmonyPatch(typeof(MultiPawnGotoController), nameof(MultiPawnGotoController.Draw))]
+        public static class Patch_MultiPawnGotoController_Draw
+        {
+            public static bool Prefix()
+            {
+                return !CutsceneManager.IsPlaying;
+            }
+        }
+
+        /// <summary>
+        /// 9. 隐藏 Gizmo 范围与地图 UI 更新叠加层。
+        /// </summary>
+        [HarmonyPatch(typeof(MapGizmoUtility), nameof(MapGizmoUtility.MapUIUpdate))]
+        public static class Patch_MapGizmoUtility_MapUIUpdate
+        {
+            public static bool Prefix()
+            {
+                return !CutsceneManager.IsPlaying;
+            }
+        }
+
+        /// <summary>
+        /// 10. 可选隐藏睡眠 Zzz / 心情气泡等 Mote。
+        /// </summary>
+        [HarmonyPatch(typeof(UIRoot), nameof(UIRoot.HideMotes), MethodType.Getter)]
+        public static class Patch_UIRoot_HideMotes
+        {
+            public static void Postfix(ref bool __result)
+            {
+                if (!__result && CutsceneManager.IsPlaying && CutsceneManager.ActiveSession.HideMotes)
+                {
+                    __result = true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 11. 退出到主菜单时安全清理正在运行的过场动画。
+        /// </summary>
+        [HarmonyPatch(typeof(GenScene), nameof(GenScene.GoToMainMenu))]
+        public static class Patch_GenScene_GoToMainMenu
+        {
+            public static void Prefix()
+            {
+                if (CutsceneManager.IsPlaying)
+                {
+                    CutsceneManager.Stop(CutsceneEndReason.StateInvalidated);
+                }
+            }
+        }
+    }
+}

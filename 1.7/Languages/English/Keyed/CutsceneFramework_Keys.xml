@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LanguageData>
+  <CF_SettingsCategory>Cutscene Framework</CF_SettingsCategory>
+  <CF_Setting_ShowEscHint>Show [ESC] skip hint in top-right corner</CF_Setting_ShowEscHint>
+  <CF_Setting_ShowEscHintDesc>Displays a subtle [ESC] prompt during skippable cutscenes. Pressing ESC still exits even when hidden.</CF_Setting_ShowEscHintDesc>
+  <CF_Setting_EnableLetterbox>Enable cinematic letterbox bars</CF_Setting_EnableLetterbox>
+  <CF_Setting_EnableLetterboxDesc>When disabled, hides top and bottom black letterbox bars across all cutscenes.</CF_Setting_EnableLetterboxDesc>
+  <CF_Setting_TypewriterSpeed>Typewriter reveal speed multiplier: {0}</CF_Setting_TypewriterSpeed>
+  <CF_Setting_ResetDefaults>Reset to Defaults</CF_Setting_ResetDefaults>
+
+  <CF_EscToSkipHint>[ESC] Exit Cutscene</CF_EscToSkipHint>
+  <CF_DialogueContinueHint>Click / Space ▼</CF_DialogueContinueHint>
+</LanguageData>

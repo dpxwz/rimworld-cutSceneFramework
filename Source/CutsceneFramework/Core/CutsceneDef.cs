@@ -1,0 +1,162 @@
+using System.Collections.Generic;
+using UnityEngine;
+using Verse;
+
+namespace CutsceneFramework
+{
+    /// <summary>
+    /// 过场动画 XML 定义（CutsceneDef）：
+    /// 下游 Mod 既可以在 XML 中直接声明完整的镜头轨迹、字幕、RPG 对话框与事件，
+    /// 也可以通过 C# CutsceneBuilder 动态构建运行时 CutsceneDef 实例。
+    /// </summary>
+    public class CutsceneDef : Def
+    {
+        /// <summary>
+        /// 过场总时长（秒）。若设为 <= 0（默认），框架会自动取所有镜头、字幕、对话、遮罩与事件轨道的最大结束时刻。
+        /// </summary>
+        public float totalDuration = -1f;
+
+        /// <summary>过场期间是否强制暂停游戏世界模拟（默认 true）。</summary>
+        public bool pauseGame = true;
+
+        /// <summary>过场结束后是否将镜头位置和缩放恢复到触发前的状态（默认 true；设为 false 则镜头停留在演出终点）。</summary>
+        public bool restoreCameraOnEnd = true;
+
+        /// <summary>过场结束后是否恢复触发前的游戏倍速（默认 true）。</summary>
+        public bool restoreTimeSpeedOnEnd = true;
+
+        /// <summary>是否允许按 ESC 键立即退出过场动画（默认 true）。</summary>
+        public bool allowEscSkip = true;
+
+        /// <summary>是否在角落显示淡雅的 ESC 退出提示（默认 true，同时受 Mod 设置控制）。</summary>
+        public bool showEscHint = true;
+
+        /// <summary>是否显示上下电影宽银幕黑边（Letterbox，默认 true，营造沉浸过场感，可在 XML 中设为 false 关闭）。</summary>
+        public bool showLetterbox = true;
+
+        /// <summary>单侧电影黑边占屏幕高度的比例（默认 0.075，即上下各 7.5%）。</summary>
+        public float letterboxHeightRatio = 0.075f;
+
+        /// <summary>电影黑边滑入/滑出过渡时长（秒）。</summary>
+        public float letterboxFadeDuration = 0.35f;
+
+        /// <summary>过场期间是否隐藏地图上的气泡/睡眠 Zzz 等 Mote（默认 false）。</summary>
+        public bool hideMotes = false;
+
+        /// <summary>镜头轨迹模式：Keyframes（分段关键帧）或 CatmullRomSpline（连续平滑曲线）。</summary>
+        public CameraTrajectoryMode trajectoryMode = CameraTrajectoryMode.Keyframes;
+
+        /// <summary>镜头运动与缩放关键帧列表。</summary>
+        public List<CameraKeyframe> cameraTrack = new List<CameraKeyframe>();
+
+        /// <summary>电影式无背景字幕轨道。</summary>
+        public List<CutsceneSubtitle> subtitles = new List<CutsceneSubtitle>();
+
+        /// <summary>RPG 式对话框轨道。</summary>
+        public List<CutsceneDialogue> dialogues = new List<CutsceneDialogue>();
+
+        /// <summary>屏幕渐变遮罩列表（如开场黑屏淡入、结尾淡出）。</summary>
+        public List<CutsceneScreenFade> screenFades = new List<CutsceneScreenFade>();
+
+        /// <summary>时间轴事件标记列表（震屏、音效、自定义 C# 回调）。</summary>
+        public List<CutsceneEventMarker> events = new List<CutsceneEventMarker>();
+
+        public override IEnumerable<string> ConfigErrors()
+        {
+            foreach (string err in base.ConfigErrors())
+            {
+                yield return err;
+            }
+
+            if (letterboxHeightRatio < 0f || letterboxHeightRatio > 0.4f)
+            {
+                yield return "letterboxHeightRatio should be between 0.0 and 0.4.";
+            }
+
+            if (subtitles != null)
+            {
+                for (int i = 0; i < subtitles.Count; i++)
+                {
+                    if (subtitles[i] != null && subtitles[i].duration < 0f)
+                    {
+                        yield return $"subtitles[{i}] has negative duration.";
+                    }
+                }
+            }
+
+            if (dialogues != null)
+            {
+                for (int i = 0; i < dialogues.Count; i++)
+                {
+                    if (dialogues[i] != null && dialogues[i].startTime < 0f)
+                    {
+                        yield return $"dialogues[{i}] has negative startTime.";
+                    }
+                }
+            }
+        }
+
+        public float ComputeAutoDuration(float cameraTrackEndTime)
+        {
+            if (totalDuration > 0f)
+            {
+                return totalDuration;
+            }
+
+            float maxTime = cameraTrackEndTime;
+
+            if (subtitles != null)
+            {
+                for (int i = 0; i < subtitles.Count; i++)
+                {
+                    CutsceneSubtitle sub = subtitles[i];
+                    if (sub != null)
+                    {
+                        maxTime = Mathf.Max(maxTime, sub.startTime + Mathf.Max(0f, sub.duration));
+                    }
+                }
+            }
+
+            if (dialogues != null)
+            {
+                for (int i = 0; i < dialogues.Count; i++)
+                {
+                    CutsceneDialogue dlg = dialogues[i];
+                    if (dlg != null)
+                    {
+                        float end = dlg.waitForInput
+                            ? dlg.startTime + Mathf.Max(0f, dlg.duration)
+                            : dlg.startTime + dlg.EffectiveAutoDuration;
+                        maxTime = Mathf.Max(maxTime, end);
+                    }
+                }
+            }
+
+            if (screenFades != null)
+            {
+                for (int i = 0; i < screenFades.Count; i++)
+                {
+                    CutsceneScreenFade fade = screenFades[i];
+                    if (fade != null)
+                    {
+                        maxTime = Mathf.Max(maxTime, fade.startTime + Mathf.Max(0f, fade.duration));
+                    }
+                }
+            }
+
+            if (events != null)
+            {
+                for (int i = 0; i < events.Count; i++)
+                {
+                    CutsceneEventMarker ev = events[i];
+                    if (ev != null)
+                    {
+                        maxTime = Mathf.Max(maxTime, ev.time + (ev.shakeMagnitude > 0f ? Mathf.Max(0f, ev.shakeDuration) : 0f));
+                    }
+                }
+            }
+
+            return Mathf.Max(0.1f, maxTime);
+        }
+    }
+}

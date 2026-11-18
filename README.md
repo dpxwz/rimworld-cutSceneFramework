@@ -1,0 +1,167 @@
+# Cutscene Framework (RimWorld 1.7 过场动画框架)
+
+一个面向 **RimWorld 1.7 (Waylith / .NET 10)** 的通用过场动画底层框架 Mod。框架本身不包含任何入侵正常游玩的剧情内容，专为下游内容 Mod 提供**电影级运镜、无背景字幕与 RPG 对话演出**能力。
+
+---
+
+## 核心特性
+
+1. **纯净过场动画状态**：触发后自动隐藏全部原版游戏 UI（顶栏殖民者列表、底栏菜单、资源读数、右侧警报、检视面板、弹窗、头顶名字标签以及地图 3D 选中方框/房间高亮），并自动强制暂停游戏世界模拟（`TickManager.ForcePaused`）。
+2. **双模式丝滑运镜与任意缩放**：
+   - **分段关键帧（`Keyframes`）**：支持 `Linear`、`SmoothStep`、`SmootherStep`、`EaseInOutCubic`、`EaseInOutSine` 等多种缓动曲线与瞬间切镜（`duration = 0`）。
+   - **平滑样条曲线（`CatmullRomSpline`）**：采用**离心 Catmull-Rom 样条曲线（Centripetal Catmull-Rom）**连续穿过多个航点，无尖点、无过冲环。
+   - **直观缩放控制**：既支持直接设置正交视口尺寸 `size`（标准值 `24`），也支持直观的放大倍率 `zoom`（如 `2.0` = 放大 2 倍近景特写，`0.6` = 拉远广角全景）。
+   - **灵活目标绑定**：支持地图格子 `cell`、归一化地图比例 `normalizedPos`（如 `(0.5, 0.5)` 为地图正中心）、精确世界坐标 `worldPos` 以及运行时动态跟随 `Pawn` / `Thing` 的 `targetKey`。
+3. **任意位置电影式无背景字幕（`CutsceneSubtitle`）**：
+   - 无任何底框背景，采用四向电影描边 + 柔和投影渲染，在雪地、沙漠、火焰或黑夜地表均清晰可读。
+   - 支持标准锚点（`BottomCenter`、`Center`、`TopCenter` 等）、**任意归一化屏幕坐标 `screenPos` `(0..1, 0..1)`** 或**世界目标实时屏幕投影 `worldTarget`**。
+4. **任意位置 RPG 式文本框（`CutsceneDialogue`）**：
+   - 精致双层边框底板、可选发言人名牌（Nameplate）、**殖民者 `Pawn` 实时渲染肖像或自定义贴图立绘**（支持左侧/右侧/隐藏）。
+   - **富文本安全打字机效果**：支持 `<b>`、`<i>`、`<color=#FFD966>` 等富文本标签，逐字显现绝不露出半截标签。
+   - **可选交互暂停推进（`waitForInput`）**：可到达指定时刻自动暂停时间轴，左键点击 / 按空格 / 按回车先瞬间补全打字机，再点推进下一句；也可设为定时自动播放。
+5. **一键 ESC 即刻退出**：过场期间按下 `ESC` 立即退出过场动画并按配置恢复触发前的游戏倍速与镜头状态，同时拦截按键防止误弹出原版主菜单。
+
+---
+
+## 快速上手（开发模式内置演示）
+
+1. 在游戏 Mod 列表中启用 `Harmony` 与 `Cutscene Framework`（排在 Harmony 之后）。
+2. 进入任意殖民地存档，打开**开发者模式（Development Mode）**。
+3. 点击顶栏 **Open debug actions menu**，找到 **`Cutscene Framework`** 分类：
+   - **`Play XML Demo: Cinematic Spline + Subtitles + RPG`**：演示纯 XML 定义的 Catmull-Rom 曲线运镜、多位置无背景电影字幕与交互式 RPG 对话框。
+   - **`Play C# Builder Demo: Dynamic Colonist Spotlight`**：演示 C# 流式 API 动态抓取当前地图殖民者、2.4x 特写推进、实时角色头像对话、暂停态震屏与多位置对话框。
+   - **`Play Demo: Stay At Destination On End`**：演示 `restoreCameraOnEnd = false`（演出结束后镜头停留在目标处）。
+   - **`Log Current Camera Coordinates & Zoom`**：一键在左下角与控制台输出当前镜头格子、世界坐标、地图归一化坐标与当前缩放倍率，方便制作演出时直接取点。
+
+---
+
+## 下游 Mod 接入指南
+
+### 方式一：XML `CutsceneDef` 定义
+
+```xml
+<Defs>
+  <CutsceneFramework.CutsceneDef>
+    <defName>MyMod_BossIntro</defName>
+    <pauseGame>true</pauseGame>
+    <restoreCameraOnEnd>true</restoreCameraOnEnd>
+    <restoreTimeSpeedOnEnd>true</restoreTimeSpeedOnEnd>
+    <allowEscSkip>true</allowEscSkip>
+    <showLetterbox>true</showLetterbox>
+    <trajectoryMode>Keyframes</trajectoryMode> <!-- 可选 Keyframes 或 CatmullRomSpline -->
+
+    <cameraTrack>
+      <!-- 第 1 段：2 秒内从玩家当前镜头平滑推近到动态目标 boss，放大 2.2 倍 -->
+      <li>
+        <duration>2.0</duration>
+        <to>
+          <targetKey>boss</targetKey>
+        </to>
+        <zoom>2.2</zoom>
+        <easing>SmootherStep</easing>
+      </li>
+      <!-- 第 2 段：保持或拉远到 1.2 倍 -->
+      <li>
+        <duration>1.8</duration>
+        <zoom>1.2</zoom>
+      </li>
+    </cameraTrack>
+
+    <!-- 电影式无背景字幕：可通过 anchor 或 screenPos=(x,y) 放在任意位置 -->
+    <subtitles>
+      <li>
+        <startTime>0.3</startTime>
+        <duration>2.0</duration>
+        <text>&lt;b&gt;远古机兵苏醒&lt;/b&gt;</text>
+        <subText>威胁等级：极高</subText>
+        <screenPos>(0.5, 0.22)</screenPos>
+        <fontSize>32</fontSize>
+      </li>
+    </subtitles>
+
+    <!-- RPG 式对话框：到达 2.0 秒暂停时间轴等待点击/空格推进 -->
+    <dialogues>
+      <li>
+        <startTime>2.0</startTime>
+        <waitForInput>true</waitForInput>
+        <speakerKey>hero</speakerKey>
+        <portraitSide>Left</portraitSide>
+        <anchor>BottomCenter</anchor>
+        <text>全体戒备！正前方发现高能反应！</text>
+      </li>
+    </dialogues>
+
+    <events>
+      <li>
+        <time>1.9</time>
+        <eventId>BossRoar</eventId>
+        <shakeMagnitude>0.25</shakeMagnitude>
+        <shakeDuration>0.5</shakeDuration>
+      </li>
+    </events>
+  </CutsceneFramework.CutsceneDef>
+</Defs>
+```
+
+在 C# 中触发该 XML 定义并传入运行时角色：
+
+```csharp
+using CutsceneFramework;
+
+var ctx = new CutsceneContext()
+    .WithTarget("boss", bossThing)
+    .WithTarget("hero", leaderPawn) // Pawn 会自动注册同名发言人姓名与实时肖像
+    .OnComplete(() => Log.Message("过场正常播完！"))
+    .OnCancel(() => Log.Message("玩家按 ESC 跳过了过场！"));
+
+CutsceneManager.Play("MyMod_BossIntro", ctx);
+```
+
+---
+
+### 方式二：纯 C# 流式构建器 `CutsceneBuilder`
+
+无需任何 XML，直接在 C# 中链式构建并播放：
+
+```csharp
+using CutsceneFramework;
+using UnityEngine;
+
+var ctx = new CutsceneContext()
+    .WithTarget("hero", colonist)
+    .WithVar("PLACE", "北方遗迹");
+
+CutsceneBuilder.Create("MyRuntimeCutscene")
+    .Letterbox(true, heightRatio: 0.08f)
+    .RestoreCameraOnEnd(true)
+    .MoveToTarget("hero", duration: 2.0f, zoom: 2.2f, easing: CutsceneEasing.SmootherStep)
+    .AddSubtitle(0.2f, 2.0f, "地点：{PLACE}", normalizedScreenPos: new Vector2(0.2f, 0.18f), fontSize: 26)
+    .AddDialogue(
+        startTime: 2.0f,
+        speakerKey: "hero",
+        text: "这里就是信号源所在的位置……",
+        waitForInput: true)
+    .AddEvent(time: 2.0f, eventId: "Arrived", shakeMagnitude: 0.15f)
+    .HoldOrZoom(duration: 1.5f, zoom: 1.0f)
+    .Play(ctx);
+```
+
+---
+
+### 方式三：零代码 XML 触发器（Quest / Incident / ThingComp）
+
+- **任务脚本节点 `QuestNode_PlayCutscene`**：可在 `QuestScriptDef` 中监听 `inSignal` 触发 `cutsceneDef`，并在结束时输出 `outSignalCompleted` / `outSignalCancelled` / `outSignalFinished`。
+- **叙事者事件 `IncidentWorker_Cutscene`**：在 `IncidentDef` 中设置 `<workerClass>CutsceneFramework.IncidentWorker_Cutscene</workerClass>` 并添加 `CutsceneFramework.CutsceneDefExtension`。
+- **建筑/物品组件 `CompProperties_CutsceneTrigger`**：挂在 `ThingDef.comps` 下，支持生成时自动播放（`playOnFirstSpawn`）或选中建筑点击按钮播放（`showGizmo`）。
+
+---
+
+## 编译与部署
+
+在项目根目录执行 PowerShell：
+
+```powershell
+.\Build.ps1
+```
+
+脚本会自动针对本机 RimWorld 1.7 编译 `1.7\Assemblies\CutsceneFramework.dll`，并将完整 Mod 同步部署至 `C:\SteamLibrary\steamapps\common\RimWorld\Mods\CutsceneFramework`（若仅需本地构建不复制，附加 `-SkipDeploy` 参数即可）。
