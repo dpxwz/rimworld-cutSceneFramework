@@ -6,13 +6,13 @@ namespace CutsceneFramework
 {
     /// <summary>
     /// 过场动画 XML 定义（CutsceneDef）：
-    /// 下游 Mod 既可以在 XML 中直接声明完整的镜头轨迹、字幕、RPG 对话框与事件，
+    /// 下游 Mod 既可以在 XML 中直接声明完整的镜头轨迹、黑屏转场、字幕、RPG 对话框与事件，
     /// 也可以通过 C# CutsceneBuilder 动态构建运行时 CutsceneDef 实例。
     /// </summary>
     public class CutsceneDef : Def
     {
         /// <summary>
-        /// 过场总时长（秒）。若设为 <= 0（默认），框架会自动取所有镜头、字幕、对话、遮罩与事件轨道的最大结束时刻。
+        /// 过场总时长（秒）。若设为 <= 0（默认），框架会自动取所有镜头、黑屏、字幕、对话、遮罩与事件轨道的最大结束时刻。
         /// </summary>
         public float totalDuration = -1f;
 
@@ -46,8 +46,11 @@ namespace CutsceneFramework
         /// <summary>镜头轨迹模式：Keyframes（分段关键帧）或 CatmullRomSpline（连续平滑曲线）。</summary>
         public CameraTrajectoryMode trajectoryMode = CameraTrajectoryMode.Keyframes;
 
-        /// <summary>镜头运动与缩放关键帧列表。</summary>
+        /// <summary>镜头运动与缩放关键帧列表（黑屏期间同样实时运行）。</summary>
         public List<CameraKeyframe> cameraTrack = new List<CameraKeyframe>();
+
+        /// <summary>黑屏与渐变黑屏轨道（支持瞬间黑屏、渐变黑屏及黑屏期间内联切镜/移镜）。</summary>
+        public List<CutsceneBlackout> blackouts = new List<CutsceneBlackout>();
 
         /// <summary>电影式无背景字幕轨道。</summary>
         public List<CutsceneSubtitle> subtitles = new List<CutsceneSubtitle>();
@@ -55,7 +58,7 @@ namespace CutsceneFramework
         /// <summary>RPG 式对话框轨道。</summary>
         public List<CutsceneDialogue> dialogues = new List<CutsceneDialogue>();
 
-        /// <summary>屏幕渐变遮罩列表（如开场黑屏淡入、结尾淡出）。</summary>
+        /// <summary>通用单段屏幕颜色渐变列表。</summary>
         public List<CutsceneScreenFade> screenFades = new List<CutsceneScreenFade>();
 
         /// <summary>时间轴事件标记列表（震屏、音效、自定义 C# 回调）。</summary>
@@ -71,6 +74,26 @@ namespace CutsceneFramework
             if (letterboxHeightRatio < 0f || letterboxHeightRatio > 0.4f)
             {
                 yield return "letterboxHeightRatio should be between 0.0 and 0.4.";
+            }
+
+            if (blackouts != null)
+            {
+                for (int i = 0; i < blackouts.Count; i++)
+                {
+                    CutsceneBlackout bo = blackouts[i];
+                    if (bo == null)
+                    {
+                        continue;
+                    }
+                    if (bo.startTime < 0f)
+                    {
+                        yield return $"blackouts[{i}] has negative startTime.";
+                    }
+                    if (bo.fadeIn < 0f || bo.holdDuration < 0f || bo.fadeOut < 0f)
+                    {
+                        yield return $"blackouts[{i}] cannot have negative fadeIn/holdDuration/fadeOut.";
+                    }
+                }
             }
 
             if (subtitles != null)
@@ -104,6 +127,18 @@ namespace CutsceneFramework
             }
 
             float maxTime = cameraTrackEndTime;
+
+            if (blackouts != null)
+            {
+                for (int i = 0; i < blackouts.Count; i++)
+                {
+                    CutsceneBlackout bo = blackouts[i];
+                    if (bo != null)
+                    {
+                        maxTime = Mathf.Max(maxTime, bo.EndTime);
+                    }
+                }
+            }
 
             if (subtitles != null)
             {
@@ -139,7 +174,7 @@ namespace CutsceneFramework
                     CutsceneScreenFade fade = screenFades[i];
                     if (fade != null)
                     {
-                        maxTime = Mathf.Max(maxTime, fade.startTime + Mathf.Max(0f, fade.duration));
+                        maxTime = Mathf.Max(maxTime, fade.startTime + Mathf.Max(0f, fade.duration) + Mathf.Max(0f, fade.holdDuration));
                     }
                 }
             }

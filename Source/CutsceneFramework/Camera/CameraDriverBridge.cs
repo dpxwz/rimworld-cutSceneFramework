@@ -7,7 +7,7 @@ namespace CutsceneFramework
 {
     /// <summary>
     /// RimWorld 1.7 CameraDriver 底层桥接器：
-    /// 在过场动画期间绕过原版输入阻尼与暂停震屏限制，实现帧率无关的丝滑镜头移动、任意倍率缩放与暂停态震屏。
+    /// 在过场动画期间绕过原版输入阻尼与暂停震屏限制，实现帧率无关的丝滑镜头移动、黑屏期间瞬移/运镜、任意倍率缩放与暂停态震屏。
     /// </summary>
     public static class CameraDriverBridge
     {
@@ -19,6 +19,7 @@ namespace CutsceneFramework
         private static readonly AccessTools.FieldRef<CameraDriver, Vector2> DesiredDollyRawRef;
         private static readonly AccessTools.FieldRef<CameraDriver, CameraPanner> PannerRef;
         private static readonly AccessTools.FieldRef<CameraDriver, GameObject> ReverbDummyRef;
+        private static readonly AccessTools.FieldRef<int> LastViewRectGetFrameRef;
         private static readonly bool FastFieldRefsReady;
 
         static CameraDriverBridge()
@@ -33,6 +34,7 @@ namespace CutsceneFramework
                 DesiredDollyRawRef = AccessTools.FieldRefAccess<CameraDriver, Vector2>("desiredDollyRaw");
                 PannerRef = AccessTools.FieldRefAccess<CameraDriver, CameraPanner>("panner");
                 ReverbDummyRef = AccessTools.FieldRefAccess<CameraDriver, GameObject>("reverbDummy");
+                LastViewRectGetFrameRef = AccessTools.StaticFieldRefAccess<int>(AccessTools.Field(typeof(CameraDriver), "lastViewRectGetFrame"));
                 FastFieldRefsReady = true;
             }
             catch (Exception ex)
@@ -65,7 +67,7 @@ namespace CutsceneFramework
         }
 
         /// <summary>
-        /// 将过场镜头状态直接应用到 CameraDriver 与底层正交相机（兼容暂停状态下的震屏偏移）。
+        /// 将过场镜头状态直接应用到 CameraDriver 与底层正交相机（支持黑屏期间瞬间切镜或连续移动，并即时刷新视锥裁剪缓存）。
         /// </summary>
         public static void ApplyCutsceneCamera(CameraDriver driver, Vector3 targetPos, float targetSize, Vector3 cutsceneShakeOffset)
         {
@@ -106,6 +108,9 @@ namespace CutsceneFramework
                 {
                     reverb.transform.position = new Vector3(finalRootPos.x, 65f, finalRootPos.z);
                 }
+
+                // 立即使同帧 CurrentViewRect 缓存失效，确保黑屏切镜后新位置的地图块与动态物体当帧即完成可见性刷新
+                LastViewRectGetFrameRef() = -1;
             }
             else
             {

@@ -20,6 +20,10 @@
    - **富文本安全打字机效果**：支持 `<b>`、`<i>`、`<color=#FFD966>` 等富文本标签，逐字显现绝不露出半截标签。
    - **可选交互暂停推进（`waitForInput`）**：可到达指定时刻自动暂停时间轴，左键点击 / 按空格 / 按回车先瞬间补全打字机，再点推进下一句；也可设为定时自动播放。
 5. **一键 ESC 即刻退出**：过场期间按下 `ESC` 立即退出过场动画并按配置恢复触发前的游戏倍速与镜头状态，同时拦截按键防止误弹出原版主菜单。
+6. **黑屏、渐变黑屏与黑屏期间跨场移镜（`CutsceneBlackout`）**：
+   - 支持**瞬间硬切黑屏**（`fadeIn = 0`）、**平滑渐变黑屏**（`fadeIn > 0` -> `holdDuration` -> `fadeOut > 0`）以及**闭幕保持黑屏**（`stayUntilEnd = true`）。
+   - **黑屏期间镜头可自由改变位置**：黑屏绝不冻结镜头轨道——既可以在 `<blackouts>` 内直接通过 `<cameraTo>` 在全黑瞬间无痕切镜或平滑运镜（实现“画面渐亮时镜头已在丝滑移动”），也可以在 `<cameraTrack>` 中编排任意黑屏期间的移动与缩放（即使在 `CatmullRomSpline` 曲线模式下，硬切点也会自动断开样条切线，绝不拉扯曲线）。
+   - 支持分层控制（`coverOverlays = false` 默认允许在黑屏之上显示幕间白字字幕或 RPG 对话框；`coverOverlays = true` 则连同字幕一并遮盖）。
 
 ---
 
@@ -29,6 +33,8 @@
 2. 进入任意殖民地存档，打开**开发者模式（Development Mode）**。
 3. 点击顶栏 **Open debug actions menu**，找到 **`Cutscene Framework`** 分类：
    - **`Play XML Demo: Cinematic Spline + Subtitles + RPG`**：演示纯 XML 定义的 Catmull-Rom 曲线运镜、多位置无背景电影字幕与交互式 RPG 对话框。
+   - **`Play Demo: Blackout & Gradient Camera Transition`**：专门演示渐变黑屏 + 全黑无痕跨区切镜、黑屏期间镜头边移动边渐亮、瞬间黑屏 + 黑屏上弹出交互 RPG 对话框。
+   - **`Play XML Demo: Blackout Camera Shift`**：演示纯 XML `<blackouts>` 配置渐变黑屏换镜与闭幕黑屏。
    - **`Play C# Builder Demo: Dynamic Colonist Spotlight`**：演示 C# 流式 API 动态抓取当前地图殖民者、2.4x 特写推进、实时角色头像对话、暂停态震屏与多位置对话框。
    - **`Play Demo: Stay At Destination On End`**：演示 `restoreCameraOnEnd = false`（演出结束后镜头停留在目标处）。
    - **`Log Current Camera Coordinates & Zoom`**：一键在左下角与控制台输出当前镜头格子、世界坐标、地图归一化坐标与当前缩放倍率，方便制作演出时直接取点。
@@ -99,6 +105,22 @@
         <shakeDuration>0.5</shakeDuration>
       </li>
     </events>
+
+    <!-- 黑屏与渐变黑屏转场：可在全黑期间直接将镜头切往新区域或平滑移动 -->
+    <blackouts>
+      <li>
+        <startTime>3.8</startTime>
+        <fadeIn>0.6</fadeIn>         <!-- 0 为瞬间黑屏，>0 为渐变黑屏 -->
+        <holdDuration>0.8</holdDuration>
+        <fadeOut>0.6</fadeOut>
+        <coverOverlays>false</coverOverlays> <!-- false 允许在黑屏上显示字幕或 RPG 框 -->
+        <cameraTo>
+          <targetKey>hero</targetKey>
+        </cameraTo>
+        <cameraZoom>1.8</cameraZoom>
+        <cameraMoveDuration>0</cameraMoveDuration> <!-- 0=全黑瞬间无痕切镜；>0=黑屏期间平滑运镜 -->
+      </li>
+    </blackouts>
   </CutsceneFramework.CutsceneDef>
 </Defs>
 ```
@@ -141,6 +163,8 @@ CutsceneBuilder.Create("MyRuntimeCutscene")
         speakerKey: "hero",
         text: "这里就是信号源所在的位置……",
         waitForInput: true)
+    // 渐变黑屏并在全黑掩护下将镜头切往远方坐标（也可设置 cameraMoveDuration > 0 让镜头在黑屏期间平滑移动）
+    .BlackoutToCell(new IntVec3(150, 0, 150), fadeIn: 0.6f, holdDuration: 0.8f, fadeOut: 0.6f, zoom: 1.6f)
     .AddEvent(time: 2.0f, eventId: "Arrived", shakeMagnitude: 0.15f)
     .HoldOrZoom(duration: 1.5f, zoom: 1.0f)
     .Play(ctx);

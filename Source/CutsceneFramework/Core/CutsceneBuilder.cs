@@ -5,11 +5,15 @@ namespace CutsceneFramework
 {
     /// <summary>
     /// 面向下游 C# Mod 的流式过场动画构建器（Fluent Builder API）：
-    /// 无需编写 XML 即可用几行链式 C# 代码组装镜头移动、缩放、样条轨迹、无背景字幕、RPG 对话框并立即播放。
+    /// 支持链式组装镜头移动、缩放、样条轨迹、瞬间黑屏/渐变黑屏及黑屏期间换镜/运镜、无背景字幕与 RPG 对话框。
     /// </summary>
     public sealed class CutsceneBuilder
     {
         private readonly CutsceneDef def;
+        private float cameraCursor = 0f;
+
+        /// <summary>当前镜头/转场时间轴游标（秒），便于对齐字幕、对话框与事件时间点。</summary>
+        public float CurrentTimelineTime => cameraCursor;
 
         private CutsceneBuilder(string defName)
         {
@@ -85,16 +89,26 @@ namespace CutsceneFramework
             CutsceneEasing easing = CutsceneEasing.SmootherStep,
             float startTime = -1f)
         {
+            float resolvedStart = startTime >= 0f ? startTime : cameraCursor;
+            float dur = Mathf.Max(0f, duration);
             def.cameraTrack.Add(new CameraKeyframe
             {
-                startTime = startTime,
-                duration = duration,
+                startTime = resolvedStart,
+                duration = dur,
+                cut = dur <= 0.0001f,
                 to = CutsceneTargetSpec.FromCell(cell),
                 zoom = zoom,
                 size = size,
                 easing = easing
             });
+            cameraCursor = Mathf.Max(cameraCursor, resolvedStart + dur);
             return this;
+        }
+
+        /// <summary>瞬间将镜头切到指定地图格子（常用于黑屏期间无痕切镜，也会在样条曲线模式下自动断开切线）。</summary>
+        public CutsceneBuilder CutToCell(IntVec3 cell, float zoom = -1f, float size = -1f, float time = -1f)
+        {
+            return MoveToCell(cell, duration: 0f, zoom: zoom, size: size, startTime: time);
         }
 
         /// <summary>追加一段移动到动态绑定目标（如 "hero"、"boss"）的镜头关键帧。</summary>
@@ -107,16 +121,26 @@ namespace CutsceneFramework
             CutsceneEasing easing = CutsceneEasing.SmootherStep,
             float startTime = -1f)
         {
+            float resolvedStart = startTime >= 0f ? startTime : cameraCursor;
+            float dur = Mathf.Max(0f, duration);
             def.cameraTrack.Add(new CameraKeyframe
             {
-                startTime = startTime,
-                duration = duration,
+                startTime = resolvedStart,
+                duration = dur,
+                cut = dur <= 0.0001f,
                 to = CutsceneTargetSpec.FromKey(targetKey, offset),
                 zoom = zoom,
                 size = size,
                 easing = easing
             });
+            cameraCursor = Mathf.Max(cameraCursor, resolvedStart + dur);
             return this;
+        }
+
+        /// <summary>瞬间将镜头切到动态绑定目标（常用于黑屏期间无痕切镜）。</summary>
+        public CutsceneBuilder CutToTarget(string targetKey, float zoom = -1f, float size = -1f, Vector3 offset = default, float time = -1f)
+        {
+            return MoveToTarget(targetKey, duration: 0f, zoom: zoom, size: size, offset: offset, startTime: time);
         }
 
         /// <summary>追加一段移动到精确世界坐标的镜头关键帧。</summary>
@@ -128,15 +152,19 @@ namespace CutsceneFramework
             CutsceneEasing easing = CutsceneEasing.SmootherStep,
             float startTime = -1f)
         {
+            float resolvedStart = startTime >= 0f ? startTime : cameraCursor;
+            float dur = Mathf.Max(0f, duration);
             def.cameraTrack.Add(new CameraKeyframe
             {
-                startTime = startTime,
-                duration = duration,
+                startTime = resolvedStart,
+                duration = dur,
+                cut = dur <= 0.0001f,
                 to = CutsceneTargetSpec.FromWorldPos(worldPos),
                 zoom = zoom,
                 size = size,
                 easing = easing
             });
+            cameraCursor = Mathf.Max(cameraCursor, resolvedStart + dur);
             return this;
         }
 
@@ -148,15 +176,18 @@ namespace CutsceneFramework
             CutsceneEasing easing = CutsceneEasing.SmootherStep,
             float startTime = -1f)
         {
+            float resolvedStart = startTime >= 0f ? startTime : cameraCursor;
+            float dur = Mathf.Max(0f, duration);
             def.cameraTrack.Add(new CameraKeyframe
             {
-                startTime = startTime,
-                duration = duration,
+                startTime = resolvedStart,
+                duration = dur,
                 to = null,
                 zoom = zoom,
                 size = size,
                 easing = easing
             });
+            cameraCursor = Mathf.Max(cameraCursor, resolvedStart + dur);
             return this;
         }
 
@@ -165,9 +196,140 @@ namespace CutsceneFramework
         {
             if (keyframe != null)
             {
+                float resolvedStart = keyframe.startTime >= 0f ? keyframe.startTime : cameraCursor;
+                keyframe.startTime = resolvedStart;
                 def.cameraTrack.Add(keyframe);
+                cameraCursor = Mathf.Max(cameraCursor, resolvedStart + Mathf.Max(0f, keyframe.duration));
             }
             return this;
+        }
+
+        /// <summary>
+        /// 添加一段黑屏或渐变黑屏（fadeIn=0, fadeOut=0 为瞬间硬切黑屏；fadeIn&gt;0, fadeOut&gt;0 为平滑渐变黑屏）。
+        /// 黑屏期间任何镜头移动或切镜都会照常实时执行。
+        /// </summary>
+        public CutsceneBuilder AddBlackout(
+            float startTime,
+            float holdDuration,
+            float fadeIn = 0f,
+            float fadeOut = 0f,
+            bool coverOverlays = false,
+            float maxAlpha = 1f,
+            Color? color = null,
+            CutsceneEasing easing = CutsceneEasing.SmoothStep,
+            bool stayUntilEnd = false)
+        {
+            float resolvedStart = startTime >= 0f ? startTime : cameraCursor;
+            def.blackouts.Add(new CutsceneBlackout
+            {
+                startTime = resolvedStart,
+                fadeIn = Mathf.Max(0f, fadeIn),
+                holdDuration = Mathf.Max(0f, holdDuration),
+                fadeOut = Mathf.Max(0f, fadeOut),
+                stayUntilEnd = stayUntilEnd,
+                maxAlpha = Mathf.Clamp01(maxAlpha),
+                color = color ?? Color.black,
+                easing = easing,
+                coverOverlays = coverOverlays
+            });
+            return this;
+        }
+
+        /// <summary>
+        /// 一键添加“黑屏/渐变黑屏 + 黑屏期间改变镜头位置/缩放”转场：
+        /// 默认在刚进入全黑瞬间（startTime + fadeIn）切镜或开始平滑运镜，随后渐亮恢复画面并自动推进时间轴游标。
+        /// </summary>
+        public CutsceneBuilder AddBlackoutTransition(
+            CutsceneTargetSpec cameraTo,
+            float fadeIn = 0.6f,
+            float holdDuration = 0.7f,
+            float fadeOut = 0.6f,
+            float zoom = -1f,
+            float size = -1f,
+            float cameraMoveDuration = 0f,
+            CutsceneTargetSpec cameraFrom = null,
+            float fromZoom = -1f,
+            float fromSize = -1f,
+            float cameraMoveDelay = -1f,
+            bool coverOverlays = false,
+            float startTime = -1f,
+            CutsceneEasing easing = CutsceneEasing.SmoothStep,
+            CutsceneEasing cameraEasing = CutsceneEasing.SmootherStep)
+        {
+            float resolvedStart = startTime >= 0f ? startTime : cameraCursor;
+            CutsceneBlackout bo = new CutsceneBlackout
+            {
+                startTime = resolvedStart,
+                fadeIn = Mathf.Max(0f, fadeIn),
+                holdDuration = Mathf.Max(0f, holdDuration),
+                fadeOut = Mathf.Max(0f, fadeOut),
+                easing = easing,
+                coverOverlays = coverOverlays,
+                cameraTo = cameraTo,
+                cameraFrom = cameraFrom,
+                cameraZoom = zoom,
+                cameraSize = size,
+                cameraFromZoom = fromZoom,
+                cameraFromSize = fromSize,
+                cameraMoveDelay = cameraMoveDelay,
+                cameraMoveDuration = Mathf.Max(0f, cameraMoveDuration),
+                cameraEasing = cameraEasing
+            };
+            def.blackouts.Add(bo);
+
+            CameraKeyframe inlineKf = bo.CreateInlineCameraKeyframe();
+            float camEnd = inlineKf != null ? (inlineKf.startTime + Mathf.Max(0f, inlineKf.duration)) : resolvedStart;
+            cameraCursor = Mathf.Max(cameraCursor, Mathf.Max(bo.EndTime, camEnd));
+            return this;
+        }
+
+        /// <summary>渐变黑屏（或瞬间黑屏）并在黑屏期间将镜头切换/平滑移动到指定动态目标。</summary>
+        public CutsceneBuilder BlackoutToTarget(
+            string targetKey,
+            float fadeIn = 0.6f,
+            float holdDuration = 0.7f,
+            float fadeOut = 0.6f,
+            float zoom = -1f,
+            float size = -1f,
+            float cameraMoveDuration = 0f,
+            Vector3 offset = default,
+            bool coverOverlays = false,
+            float startTime = -1f)
+        {
+            return AddBlackoutTransition(
+                cameraTo: CutsceneTargetSpec.FromKey(targetKey, offset),
+                fadeIn: fadeIn,
+                holdDuration: holdDuration,
+                fadeOut: fadeOut,
+                zoom: zoom,
+                size: size,
+                cameraMoveDuration: cameraMoveDuration,
+                coverOverlays: coverOverlays,
+                startTime: startTime);
+        }
+
+        /// <summary>渐变黑屏（或瞬间黑屏）并在黑屏期间将镜头切换/平滑移动到指定地图格子。</summary>
+        public CutsceneBuilder BlackoutToCell(
+            IntVec3 cell,
+            float fadeIn = 0.6f,
+            float holdDuration = 0.7f,
+            float fadeOut = 0.6f,
+            float zoom = -1f,
+            float size = -1f,
+            float cameraMoveDuration = 0f,
+            bool coverOverlays = false,
+            float startTime = -1f)
+        {
+            return AddBlackoutTransition(
+                cameraTo: CutsceneTargetSpec.FromCell(cell),
+                fadeIn: fadeIn,
+                holdDuration: holdDuration,
+                fadeOut: fadeOut,
+                zoom: zoom,
+                size: size,
+                cameraMoveDuration: cameraMoveDuration,
+                coverOverlays: coverOverlays,
+                startTime: startTime);
         }
 
         /// <summary>在任意屏幕位置添加一条电影式无背景字幕。</summary>
@@ -234,21 +396,25 @@ namespace CutsceneFramework
             return this;
         }
 
-        /// <summary>添加一段屏幕颜色渐变（例如黑屏淡入或白屏闪光）。</summary>
+        /// <summary>添加一段通用单段屏幕颜色渐变（例如开场淡入或白光闪白）。</summary>
         public CutsceneBuilder AddScreenFade(
             float startTime,
             float duration,
             Color fromColor,
             Color toColor,
-            CutsceneEasing easing = CutsceneEasing.SmoothStep)
+            CutsceneEasing easing = CutsceneEasing.SmoothStep,
+            float holdDuration = 0f,
+            bool coverOverlays = false)
         {
             def.screenFades.Add(new CutsceneScreenFade
             {
                 startTime = startTime,
                 duration = duration,
+                holdDuration = holdDuration,
                 fromColor = fromColor,
                 toColor = toColor,
-                easing = easing
+                easing = easing,
+                coverOverlays = coverOverlays
             });
             return this;
         }

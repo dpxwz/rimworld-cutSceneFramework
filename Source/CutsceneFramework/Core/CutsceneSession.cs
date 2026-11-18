@@ -83,7 +83,8 @@ namespace CutsceneFramework
                 def.trajectoryMode,
                 def.cameraTrack,
                 initialCamPos,
-                initialCamSize);
+                initialCamSize,
+                def.blackouts);
 
             TotalDuration = def.ComputeAutoDuration(cameraEvaluator.TrackEndTime);
             PrepareDialogues();
@@ -250,24 +251,31 @@ namespace CutsceneFramework
         {
             Map map = TargetMap ?? Find.CurrentMap;
 
-            // 1. 屏幕渐变遮罩（如黑场淡入淡出）
-            Color combinedFade = EvaluateScreenFade(CurrentTime);
-            if (combinedFade.a > 0.001f)
+            // 1. 世界层黑屏与渐变遮罩（coverOverlays == false：遮盖地图画面，但允许在其上方绘制无背景字幕或 RPG 对话框）
+            Color underOverlayFade = EvaluateCurtainColor(CurrentTime, coverOverlays: false);
+            if (underOverlayFade.a > 0.001f)
             {
-                CutsceneOverlayRenderer.DrawScreenFade(combinedFade);
+                CutsceneOverlayRenderer.DrawScreenFade(underOverlayFade);
             }
 
             // 2. 上下电影宽银幕黑边
             float timeRemaining = Mathf.Max(0f, TotalDuration - CurrentTime);
             float letterboxH = CutsceneOverlayRenderer.DrawLetterbox(Def, RealElapsedTime, timeRemaining, IsWaitingForInput);
 
-            // 3. 电影式无背景字幕轨道
+            // 3. 电影式无背景字幕轨道（可在黑屏之上清晰浮现幕间字幕）
             DrawActiveSubtitles(letterboxH, map);
 
-            // 4. RPG 式对话框轨道
+            // 4. RPG 式对话框轨道（可在黑屏之上弹出旁白或黑暗对话）
             DrawActiveDialogues(letterboxH, map);
 
-            // 5. 右上角淡雅 ESC 跳过提示
+            // 5. 顶层全局黑屏/渐变遮罩（coverOverlays == true：连同字幕与 RPG 对话框一并遮盖）
+            Color overOverlayFade = EvaluateCurtainColor(CurrentTime, coverOverlays: true);
+            if (overOverlayFade.a > 0.001f)
+            {
+                CutsceneOverlayRenderer.DrawScreenFade(overOverlayFade);
+            }
+
+            // 6. 右上角淡雅 ESC 跳过提示
             CutsceneOverlayRenderer.DrawEscSkipHint(Def, RealElapsedTime, letterboxH);
         }
 
@@ -488,36 +496,80 @@ namespace CutsceneFramework
             activeShakeRemaining = Mathf.Max(activeShakeRemaining, durationSeconds);
         }
 
-        private Color EvaluateScreenFade(float time)
+        private Color EvaluateCurtainColor(float time, bool coverOverlays)
         {
-            if (Def.screenFades == null || Def.screenFades.Count == 0)
+            Color composited = Color.clear;
+
+            if (Def.blackouts != null)
+            {
+                for (int i = 0; i < Def.blackouts.Count; i++)
+                {
+                    CutsceneBlackout bo = Def.blackouts[i];
+                    if (bo == null || bo.coverOverlays != coverOverlays)
+                    {
+                        continue;
+                    }
+                    Color c = bo.EvaluateColor(time);
+                    if (c.a > 0.0001f)
+                    {
+                        composited = CompositeSourceOver(composited, c);
+                    }
+                }
+            }
+
+            if (Def.screenFades != null)
+            {
+                for (int i = 0; i < Def.screenFades.Count; i++)
+                {
+                    CutsceneScreenFade fade = Def.screenFades[i];
+                    if (fade == null || fade.coverOverlays != coverOverlays || time < fade.startTime)
+                    {
+                        continue;
+                    }
+
+                    float dur = Mathf.Max(0f, fade.duration);
+                    float fadeEnd = fade.startTime + dur;
+                    float holdEnd = fadeEnd + Mathf.Max(0f, fade.holdDuration);
+                    if (time > holdEnd)
+                    {
+                        continue;
+                    }
+
+                    Color c;
+                    if (time >= fadeEnd || dur <= 0.0001f)
+                    {
+                        c = fade.toColor;
+                    }
+                    else
+                    {
+                        float t = (time - fade.startTime) / dur;
+                        float eased = CutsceneEasingUtility.Evaluate(fade.easing, t);
+                        c = Color.Lerp(fade.fromColor, fade.toColor, eased);
+                    }
+
+                    if (c.a > 0.0001f)
+                    {
+                        composited = CompositeSourceOver(composited, c);
+                    }
+                }
+            }
+
+            return composited;
+        }
+
+        private static Color CompositeSourceOver(Color dst, Color src)
+        {
+            float srcA = Mathf.Clamp01(src.a);
+            float dstA = Mathf.Clamp01(dst.a);
+            float outA = srcA + dstA * (1f - srcA);
+            if (outA <= 0.0001f)
             {
                 return Color.clear;
             }
-
-            Color result = Color.clear;
-            for (int i = 0; i < Def.screenFades.Count; i++)
-            {
-                CutsceneScreenFade fade = Def.screenFades[i];
-                if (fade == null || time < fade.startTime)
-                {
-                    continue;
-                }
-                float end = fade.startTime + Mathf.Max(0f, fade.duration);
-                if (time > end)
-                {
-                    // 若渐变终点依然有不透明度且没有后续覆盖，仅在区间内生效以避免永久遮挡；若 duration==0 则视为瞬时态
-                    continue;
-                }
-                float t = fade.duration <= 0.0001f ? 1f : (time - fade.startTime) / fade.duration;
-                float eased = CutsceneEasingUtility.Evaluate(fade.easing, t);
-                Color c = Color.Lerp(fade.fromColor, fade.toColor, eased);
-                if (c.a > result.a)
-                {
-                    result = c;
-                }
-            }
-            return result;
+            float r = (src.r * srcA + dst.r * dstA * (1f - srcA)) / outA;
+            float g = (src.g * srcA + dst.g * dstA * (1f - srcA)) / outA;
+            float b = (src.b * srcA + dst.b * dstA * (1f - srcA)) / outA;
+            return new Color(r, g, b, outA);
         }
 
         private void DrawActiveSubtitles(float letterboxH, Map map)

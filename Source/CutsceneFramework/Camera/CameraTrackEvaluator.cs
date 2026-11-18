@@ -5,7 +5,9 @@ using Verse;
 namespace CutsceneFramework
 {
     /// <summary>
-    /// 镜头轨迹求值器：同时支持分段关键帧（Keyframes）与离心 Catmull-Rom 平滑样条曲线（CatmullRomSpline）。
+    /// 镜头轨迹求值器：
+    /// 同时支持分段关键帧（Keyframes）与多段离心 Catmull-Rom 平滑样条曲线（CatmullRomSpline），
+    /// 并原生支持黑屏期间瞬间切镜（断开样条切线无拉扯）或黑屏期间连续平滑运镜。
     /// </summary>
     public sealed class CameraTrackEvaluator
     {
@@ -37,7 +39,7 @@ namespace CutsceneFramework
         private readonly Vector3 initialCameraPos;
         private readonly float initialCameraSize;
         private readonly List<CompiledSegment> segments = new List<CompiledSegment>();
-        private readonly List<CompiledWaypoint> waypoints = new List<CompiledWaypoint>();
+        private readonly List<List<CompiledWaypoint>> splineChains = new List<List<CompiledWaypoint>>();
 
         public float TrackEndTime { get; private set; }
 
@@ -45,13 +47,15 @@ namespace CutsceneFramework
             CameraTrajectoryMode trajectoryMode,
             IList<CameraKeyframe> keyframes,
             Vector3 initialPos,
-            float initialSize)
+            float initialSize,
+            IList<CutsceneBlackout> blackouts = null)
         {
             mode = trajectoryMode;
             initialCameraPos = new Vector3(initialPos.x, 0f, initialPos.z);
             initialCameraSize = ClampRootSize(initialSize);
 
-            if (keyframes == null || keyframes.Count == 0)
+            List<CameraKeyframe> merged = MergeWithBlackoutCameraMoves(keyframes, blackouts);
+            if (merged.Count == 0)
             {
                 TrackEndTime = 0f;
                 return;
@@ -59,11 +63,11 @@ namespace CutsceneFramework
 
             if (mode == CameraTrajectoryMode.CatmullRomSpline)
             {
-                CompileSpline(keyframes);
+                CompileSplineChains(merged);
             }
             else
             {
-                CompileSegments(keyframes);
+                CompileSegments(merged);
             }
         }
 
@@ -83,6 +87,75 @@ namespace CutsceneFramework
                 return ClampRootSize(ReferenceRootSize / explicitZoom);
             }
             return ClampRootSize(fallbackSize);
+        }
+
+        private static List<CameraKeyframe> MergeWithBlackoutCameraMoves(
+            IList<CameraKeyframe> baseTrack,
+            IList<CutsceneBlackout> blackouts)
+        {
+            var sortable = new List<(float StartTime, int Order, CameraKeyframe Keyframe)>();
+            int order = 0;
+            float runningTime = 0f;
+
+            if (baseTrack != null)
+            {
+                for (int i = 0; i < baseTrack.Count; i++)
+                {
+                    CameraKeyframe kf = baseTrack[i];
+                    if (kf == null)
+                    {
+                        continue;
+                    }
+                    float resolvedStart = kf.startTime >= 0f ? kf.startTime : runningTime;
+                    float dur = Mathf.Max(0f, kf.duration);
+                    runningTime = Mathf.Max(runningTime, resolvedStart + dur);
+
+                    CameraKeyframe clone = new CameraKeyframe
+                    {
+                        startTime = resolvedStart,
+                        duration = dur,
+                        cut = kf.cut,
+                        from = kf.from,
+                        to = kf.to,
+                        fromSize = kf.fromSize,
+                        fromZoom = kf.fromZoom,
+                        size = kf.size,
+                        zoom = kf.zoom,
+                        easing = kf.easing
+                    };
+                    sortable.Add((resolvedStart, order++, clone));
+                }
+            }
+
+            if (blackouts != null)
+            {
+                for (int i = 0; i < blackouts.Count; i++)
+                {
+                    CutsceneBlackout bo = blackouts[i];
+                    if (bo == null || !bo.HasInlineCameraChange)
+                    {
+                        continue;
+                    }
+                    CameraKeyframe inlineKf = bo.CreateInlineCameraKeyframe();
+                    if (inlineKf != null)
+                    {
+                        sortable.Add((inlineKf.startTime, order++, inlineKf));
+                    }
+                }
+            }
+
+            sortable.Sort((a, b) =>
+            {
+                int cmp = a.StartTime.CompareTo(b.StartTime);
+                return cmp != 0 ? cmp : a.Order.CompareTo(b.Order);
+            });
+
+            var result = new List<CameraKeyframe>(sortable.Count);
+            for (int i = 0; i < sortable.Count; i++)
+            {
+                result.Add(sortable[i].Keyframe);
+            }
+            return result;
         }
 
         private void CompileSegments(IList<CameraKeyframe> keyframes)
@@ -132,20 +205,20 @@ namespace CutsceneFramework
             TrackEndTime = runningTime;
         }
 
-        private void CompileSpline(IList<CameraKeyframe> keyframes)
+        private void CompileSplineChains(IList<CameraKeyframe> keyframes)
         {
             float runningTime = 0f;
             CutsceneTargetSpec runningTarget = CutsceneTargetSpec.FromCurrentCamera();
             float runningSize = initialCameraSize;
 
-            CameraKeyframe first = keyframes[0];
-            bool firstNeedsImplicitOrigin = first != null
-                && first.from == null
-                && (first.startTime > 0f || (first.startTime < 0f && first.duration > 0f));
+            List<CompiledWaypoint> currentChain = new List<CompiledWaypoint>();
+            splineChains.Add(currentChain);
 
-            if (firstNeedsImplicitOrigin)
+            CameraKeyframe first = keyframes[0];
+            bool firstIsHardCutAtZero = first != null && (first.cut || (first.startTime <= 0.0001f && first.duration <= 0.0001f));
+            if (first != null && first.from == null && !firstIsHardCutAtZero)
             {
-                waypoints.Add(new CompiledWaypoint
+                currentChain.Add(new CompiledWaypoint
                 {
                     Time = 0f,
                     TargetSpec = CutsceneTargetSpec.FromCurrentCamera(),
@@ -162,51 +235,61 @@ namespace CutsceneFramework
                     continue;
                 }
 
-                if (kf.from != null && waypoints.Count == 0)
+                float start = kf.startTime >= 0f ? kf.startTime : runningTime;
+                float dur = Mathf.Max(0f, kf.duration);
+                float arrival = start + dur;
+
+                bool startsNewChain = i > 0 && (kf.cut || dur <= 0.0001f || kf.from != null);
+                if (startsNewChain && currentChain.Count > 0)
                 {
-                    float originTime = kf.startTime >= 0f ? kf.startTime : 0f;
+                    currentChain = new List<CompiledWaypoint>();
+                    splineChains.Add(currentChain);
+                }
+
+                if (kf.from != null)
+                {
                     float originSize = ResolveSize(kf.fromSize, kf.fromZoom, runningSize);
-                    waypoints.Add(new CompiledWaypoint
+                    currentChain.Add(new CompiledWaypoint
                     {
-                        Time = originTime,
+                        Time = start,
                         TargetSpec = kf.from,
                         Size = originSize,
                         Easing = CutsceneEasing.Linear
                     });
-                    runningTime = originTime;
                     runningTarget = kf.from;
                     runningSize = originSize;
                 }
-
-                float arrivalTime;
-                if (kf.startTime >= 0f)
+                else if (startsNewChain && dur > 0.0001f && !kf.cut)
                 {
-                    arrivalTime = kf.startTime + Mathf.Max(0f, kf.duration);
-                }
-                else
-                {
-                    arrivalTime = runningTime + Mathf.Max(0f, kf.duration);
+                    currentChain.Add(new CompiledWaypoint
+                    {
+                        Time = start,
+                        TargetSpec = runningTarget,
+                        Size = runningSize,
+                        Easing = CutsceneEasing.Linear
+                    });
                 }
 
                 CutsceneTargetSpec target = kf.to ?? runningTarget;
                 float size = ResolveSize(kf.size, kf.zoom, runningSize);
 
-                waypoints.Add(new CompiledWaypoint
+                currentChain.Add(new CompiledWaypoint
                 {
-                    Time = arrivalTime,
+                    Time = arrival,
                     TargetSpec = target,
                     Size = size,
                     Easing = kf.easing
                 });
 
-                if (arrivalTime > runningTime)
+                if (arrival > runningTime)
                 {
-                    runningTime = arrivalTime;
+                    runningTime = arrival;
                 }
                 runningTarget = target;
                 runningSize = size;
             }
 
+            splineChains.RemoveAll(c => c.Count == 0);
             TrackEndTime = runningTime;
         }
 
@@ -214,7 +297,7 @@ namespace CutsceneFramework
         {
             if (mode == CameraTrajectoryMode.CatmullRomSpline)
             {
-                EvaluateSpline(time, map, context, out outPos, out outSize);
+                EvaluateSplineChains(time, map, context, out outPos, out outSize);
                 return;
             }
             EvaluateSegments(time, map, context, out outPos, out outSize);
@@ -257,40 +340,72 @@ namespace CutsceneFramework
             }
         }
 
-        private void EvaluateSpline(float time, Map map, CutsceneContext context, out Vector3 outPos, out float outSize)
+        private void EvaluateSplineChains(float time, Map map, CutsceneContext context, out Vector3 outPos, out float outSize)
         {
-            int count = waypoints.Count;
+            if (splineChains.Count == 0)
+            {
+                outPos = initialCameraPos;
+                outSize = initialCameraSize;
+                return;
+            }
+
+            List<CompiledWaypoint> activeChain = splineChains[0];
+            for (int c = 0; c < splineChains.Count; c++)
+            {
+                List<CompiledWaypoint> chain = splineChains[c];
+                if (time >= chain[0].Time)
+                {
+                    activeChain = chain;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            EvaluateSingleSplineChain(activeChain, time, map, context, out outPos, out outSize);
+        }
+
+        private void EvaluateSingleSplineChain(
+            List<CompiledWaypoint> chain,
+            float time,
+            Map map,
+            CutsceneContext context,
+            out Vector3 outPos,
+            out float outSize)
+        {
+            int count = chain.Count;
             if (count == 0)
             {
                 outPos = initialCameraPos;
                 outSize = initialCameraSize;
                 return;
             }
-            if (count == 1 || time <= waypoints[0].Time)
+            if (count == 1 || time <= chain[0].Time)
             {
-                outPos = waypoints[0].TargetSpec.Resolve(map, context, initialCameraPos);
-                outSize = waypoints[0].Size;
+                outPos = chain[0].TargetSpec.Resolve(map, context, initialCameraPos);
+                outSize = chain[0].Size;
                 return;
             }
-            if (time >= waypoints[count - 1].Time)
+            if (time >= chain[count - 1].Time)
             {
-                outPos = waypoints[count - 1].TargetSpec.Resolve(map, context, initialCameraPos);
-                outSize = waypoints[count - 1].Size;
+                outPos = chain[count - 1].TargetSpec.Resolve(map, context, initialCameraPos);
+                outSize = chain[count - 1].Size;
                 return;
             }
 
             int segIdx = count - 2;
             for (int i = 0; i < count - 1; i++)
             {
-                if (time >= waypoints[i].Time && time <= waypoints[i + 1].Time)
+                if (time >= chain[i].Time && time <= chain[i + 1].Time)
                 {
                     segIdx = i;
                     break;
                 }
             }
 
-            CompiledWaypoint w1 = waypoints[segIdx];
-            CompiledWaypoint w2 = waypoints[segIdx + 1];
+            CompiledWaypoint w1 = chain[segIdx];
+            CompiledWaypoint w2 = chain[segIdx + 1];
             float span = w2.Time - w1.Time;
             if (span <= 0.0001f)
             {
@@ -304,10 +419,10 @@ namespace CutsceneFramework
             Vector3 p1 = w1.TargetSpec.Resolve(map, context, initialCameraPos);
             Vector3 p2 = w2.TargetSpec.Resolve(map, context, initialCameraPos);
             Vector3 p0 = segIdx > 0
-                ? waypoints[segIdx - 1].TargetSpec.Resolve(map, context, initialCameraPos)
+                ? chain[segIdx - 1].TargetSpec.Resolve(map, context, initialCameraPos)
                 : p1 + (p1 - p2);
             Vector3 p3 = segIdx + 2 < count
-                ? waypoints[segIdx + 2].TargetSpec.Resolve(map, context, initialCameraPos)
+                ? chain[segIdx + 2].TargetSpec.Resolve(map, context, initialCameraPos)
                 : p2 + (p2 - p1);
 
             outPos = EvaluateCentripetalCatmullRom(p0, p1, p2, p3, localU);

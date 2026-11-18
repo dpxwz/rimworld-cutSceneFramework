@@ -145,4 +145,95 @@
     </events>
   </CutsceneFramework.CutsceneDef>
 
+  <!--
+    内置示例 2：演示 XML <blackouts>（渐变黑屏、瞬间黑屏、黑屏期间内联切镜与黑屏期间连续平滑运镜）。
+  -->
+  <CutsceneFramework.CutsceneDef>
+    <defName>CF_Demo_BlackoutTransition</defName>
+    <label>Cutscene Framework XML 黑屏与跨场运镜演示</label>
+    <pauseGame>true</pauseGame>
+    <restoreCameraOnEnd>true</restoreCameraOnEnd>
+    <restoreTimeSpeedOnEnd>true</restoreTimeSpeedOnEnd>
+    <allowEscSkip>true</allowEscSkip>
+    <showLetterbox>true</showLetterbox>
+    <trajectoryMode>Keyframes</trajectoryMode>
+
+    <cameraTrack>
+      <!-- 0.0s -> 2.0s：先推近到主角 -->
+      <li>
+        <startTime>0</startTime>
+        <duration>2.0</duration>
+        <to>
+          <targetKey>hero</targetKey>
+        </to>
+        <zoom>2.1</zoom>
+        <easing>SmootherStep</easing>
+      </li>
+
+      <!-- 3.2s -> 5.8s：在第 1 段黑屏尚未完全消退时，从新切镜点平滑横移并拉远 -->
+      <li>
+        <startTime>3.2</startTime>
+        <duration>2.6</duration>
+        <to>
+          <normalizedPos>(0.68, 0.65)</normalizedPos>
+        </to>
+        <zoom>1.1</zoom>
+        <easing>EaseInOutSine</easing>
+      </li>
+    </cameraTrack>
+
+    <blackouts>
+      <!-- 黑屏 1：渐变黑屏 (2.0s -> 2.6s 渐黑，2.6s -> 3.4s 全黑并瞬间将镜头切到地图 (0.28, 0.30)，3.4s -> 4.1s 渐亮) -->
+      <li>
+        <startTime>2.0</startTime>
+        <fadeIn>0.6</fadeIn>
+        <holdDuration>0.8</holdDuration>
+        <fadeOut>0.7</fadeOut>
+        <coverOverlays>false</coverOverlays>
+        <cameraTo>
+          <normalizedPos>(0.28, 0.30)</normalizedPos>
+        </cameraTo>
+        <cameraZoom>1.9</cameraZoom>
+      </li>
+
+      <!-- 黑屏 2：结尾闭幕渐变黑屏（stayUntilEnd=true 保持黑屏至演出结束，并在黑屏中把镜头移回主角） -->
+      <li>
+        <startTime>5.8</startTime>
+        <fadeIn>0.8</fadeIn>
+        <holdDuration>0.6</holdDuration>
+        <stayUntilEnd>true</stayUntilEnd>
+        <coverOverlays>false</coverOverlays>
+        <cameraTo>
+          <targetKey>hero</targetKey>
+        </cameraTo>
+        <cameraZoom>2.0</cameraZoom>
+      </li>
+    </blackouts>
+
+    <subtitles>
+      <li>
+        <startTime>0.2</startTime>
+        <duration>1.7</duration>
+        <text>XML 黑屏转场演示：准备进入渐变黑屏</text>
+        <anchor>BottomCenter</anchor>
+        <fontSize>24</fontSize>
+      </li>
+      <li>
+        <startTime>2.35</startTime>
+        <duration>1.35</duration>
+        <text>&lt;b&gt;—— 数小时后 ——&lt;/b&gt;</text>
+        <subText>黑屏期间已通过 &amp;lt;cameraTo&amp;gt; 完成无痕跨区移镜</subText>
+        <anchor>Center</anchor>
+        <fontSize>30</fontSize>
+      </li>
+      <li>
+        <startTime>6.0</startTime>
+        <duration>1.3</duration>
+        <text>&lt;b&gt;THE END&lt;/b&gt;</text>
+        <anchor>Center</anchor>
+        <fontSize>34</fontSize>
+      </li>
+    </subtitles>
+  </CutsceneFramework.CutsceneDef>
+
 </Defs>

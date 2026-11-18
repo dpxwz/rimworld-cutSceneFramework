@@ -18,6 +18,11 @@ namespace CutsceneFramework
         public float duration = 2f;
 
         /// <summary>
+        /// 是否强制标记为镜头硬切/曲线断点（设为 true 时，在 CatmullRomSpline 模式下也会在此处断开样条切线，非常适合黑屏期间切镜）。
+        /// </summary>
+        public bool cut = false;
+
+        /// <summary>
         /// 可选起始目标；为空时自动从上一关键帧终点（或初始玩家镜头位置）平滑过渡。
         /// </summary>
         public CutsceneTargetSpec from;

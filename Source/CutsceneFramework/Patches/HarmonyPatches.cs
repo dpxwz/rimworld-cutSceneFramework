@@ -161,6 +161,18 @@ namespace CutsceneFramework
         }
 
         /// <summary>
+        /// 10. 隐藏地图上的开采/砍伐/搬运等规划指令图标，保持过场画面干净。
+        /// </summary>
+        [HarmonyPatch(typeof(DesignationManager), nameof(DesignationManager.DrawDesignations))]
+        public static class Patch_DesignationManager_DrawDesignations
+        {
+            public static bool Prefix()
+            {
+                return !CutsceneManager.IsPlaying;
+            }
+        }
+
+        /// <summary>
         /// 10. 可选隐藏睡眠 Zzz / 心情气泡等 Mote。
         /// </summary>
         [HarmonyPatch(typeof(UIRoot), nameof(UIRoot.HideMotes), MethodType.Getter)]
