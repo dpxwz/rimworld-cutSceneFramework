@@ -14,6 +14,19 @@ namespace CutsceneFramework
     /// </summary>
     public sealed class CutsceneSession
     {
+        private const float TypewriterTickInterval = 0.045f;
+
+        private sealed class SubtitleRuntimeState
+        {
+            public CutsceneSubtitle Def;
+            public SoundDef TickSound;
+            public string MainText;
+            public string SecondaryText;
+            public int TotalVisibleChars;
+            public int VisibleChars;
+            public float Alpha;
+        }
+
         private sealed class DialogueRuntimeState
         {
             public CutsceneDialogue Def;
@@ -23,16 +36,18 @@ namespace CutsceneFramework
             public Texture2D CustomPortrait;
             public int TotalVisibleChars;
             public float ActiveElapsed;
-            public int LastTickedCharCount;
-            public SoundDef CachedTickSound;
+            public int VisibleChars;
+            public int LastVisibleChars;
+            public SoundDef TickSound;
             public bool Started;
-            public bool TypewriterCompleted;
+            public bool TypewriterCompleted => VisibleChars >= TotalVisibleChars;
             public bool Dismissed;
         }
 
         public CutsceneDef Def { get; }
         public CutsceneContext Context { get; }
         public Map TargetMap { get; }
+        public bool IsDialogueOverlay { get; }
 
         public Vector3 InitialCameraRootPos { get; }
         public float InitialCameraRootSize { get; }
@@ -46,19 +61,24 @@ namespace CutsceneFramework
         public bool IsFinished { get; private set; }
 
         private readonly CameraTrackEvaluator cameraEvaluator;
+        private readonly List<SubtitleRuntimeState> subtitleStates = new List<SubtitleRuntimeState>();
         private readonly List<DialogueRuntimeState> dialogueStates = new List<DialogueRuntimeState>();
         private readonly HashSet<int> firedEventIndices = new HashSet<int>();
 
         private DialogueRuntimeState currentInteractiveDialogue;
+        private DialogueRuntimeState clickableDialogue;
+        private Rect clickableDialogueRect;
         private float activeShakeMagnitude;
         private float activeShakeRemaining;
+        private float nextTypewriterTickTime;
 
-        public bool PauseGame => Def.pauseGame;
-        public bool HideMotes => Def.hideMotes;
-        public bool AllowEscSkip => Context?.AllowEscSkipOverride ?? Def.allowEscSkip;
-        public bool RestoreCameraOnEnd => Context?.RestoreCameraOverride ?? Def.restoreCameraOnEnd;
+        public bool PauseGame => !IsDialogueOverlay && Def.pauseGame;
+        public bool HideMotes => !IsDialogueOverlay && Def.hideMotes;
+        public bool AllowEscSkip => IsDialogueOverlay || (Context.AllowEscSkipOverride ?? Def.allowEscSkip);
+        public bool RestoreCameraOnEnd => !IsDialogueOverlay && (Context.RestoreCameraOverride ?? Def.restoreCameraOnEnd);
         public bool RestoreTimeSpeedOnEnd => Context?.RestoreTimeSpeedOverride ?? Def.restoreTimeSpeedOnEnd;
         public bool IsWaitingForInput => currentInteractiveDialogue != null && !currentInteractiveDialogue.Dismissed;
+        internal TimeSpeed? AppliedOverlaySpeed { get; set; }
 
         public CutsceneSession(
             CutsceneDef def,
@@ -73,21 +93,47 @@ namespace CutsceneFramework
             Def = def ?? throw new ArgumentNullException(nameof(def));
             Context = context ?? new CutsceneContext();
             TargetMap = targetMap;
+            IsDialogueOverlay = def.playbackMode == CutscenePlaybackMode.DialogueOverlay;
             InitialMap = initialMap;
             InitialCameraRootPos = initialCamPos;
             InitialCameraRootSize = initialCamSize;
             InitialTimeSpeed = initialTimeSpeed;
             WasWorldRendered = wasWorldRendered;
 
-            cameraEvaluator = new CameraTrackEvaluator(
-                def.trajectoryMode,
-                def.cameraTrack,
-                initialCamPos,
-                initialCamSize,
-                def.blackouts);
+            if (!IsDialogueOverlay)
+            {
+                cameraEvaluator = new CameraTrackEvaluator(
+                    def.trajectoryMode,
+                    def.cameraTrack,
+                    initialCamPos,
+                    initialCamSize,
+                    def.blackouts);
+            }
 
-            TotalDuration = def.ComputeAutoDuration(cameraEvaluator.TrackEndTime);
+            TotalDuration = def.ComputeAutoDuration(cameraEvaluator?.TrackEndTime ?? 0f);
+            PrepareSubtitles();
             PrepareDialogues();
+        }
+
+        private void PrepareSubtitles()
+        {
+            if (Def.subtitles == null)
+            {
+                return;
+            }
+
+            foreach (CutsceneSubtitle sub in Def.subtitles)
+            {
+                if (sub != null)
+                {
+                    subtitleStates.Add(new SubtitleRuntimeState
+                    {
+                        Def = sub,
+                        TickSound = ResolveTypewriterSound(sub.tickSoundDefName)
+                    });
+                }
+            }
+            UpdateActiveSubtitles(playSound: false);
         }
 
         private void PrepareDialogues()
@@ -113,12 +159,7 @@ namespace CutsceneFramework
                     ? Context.FormatText(dlg.speaker)
                     : (Context.TryGetSpeakerName(dlg.speakerKey, out string ctxName) ? ctxName : null);
 
-                SoundDef tickSound = null;
-                if (!string.IsNullOrEmpty(dlg.tickSoundDefName))
-                {
-                    tickSound = DefDatabase<SoundDef>.GetNamedSilentFail(dlg.tickSoundDefName);
-                }
-
+                int totalVisibleChars = RichTextTypewriter.CountVisibleCharacters(formatted);
                 dialogueStates.Add(new DialogueRuntimeState
                 {
                     Def = dlg,
@@ -126,8 +167,9 @@ namespace CutsceneFramework
                     ResolvedSpeaker = speakerName,
                     SpeakerPawn = speakerPawn,
                     CustomPortrait = customPortrait,
-                    TotalVisibleChars = RichTextTypewriter.CountVisibleCharacters(formatted),
-                    CachedTickSound = tickSound
+                    TotalVisibleChars = totalVisibleChars,
+                    VisibleChars = dlg.typewriterCharsPerSec > 0f ? 0 : totalVisibleChars,
+                    TickSound = ResolveTypewriterSound(dlg.tickSoundDefName)
                 });
             }
         }
@@ -159,16 +201,21 @@ namespace CutsceneFramework
             // 检查并驱动当前交互式 RPG 对话框
             RefreshInteractiveDialogueGate(dt);
 
-            if (!IsWaitingForInput)
+            bool advanceTimeline = !IsWaitingForInput;
+            DialogueRuntimeState hitGate = null;
+            if (advanceTimeline)
             {
-                float nextTime = CurrentTime + dt;
+                CurrentTime = ClampToNextDialogueGate(CurrentTime, CurrentTime + dt, out hitGate);
+            }
 
-                // 检查在 [CurrentTime, nextTime] 区间内是否有需要暂停时间轴的交互式对话框闸门
-                float clampedNextTime = ClampToNextDialogueGate(CurrentTime, nextTime, out DialogueRuntimeState hitGate);
-                CurrentTime = clampedNextTime;
+            ProcessEventsUpTo(CurrentTime);
+            if (IsFinished)
+            {
+                return true;
+            }
 
-                ProcessEventsUpTo(CurrentTime);
-
+            if (advanceTimeline)
+            {
                 if (hitGate != null)
                 {
                     ActivateDialogue(hitGate);
@@ -181,20 +228,27 @@ namespace CutsceneFramework
                     IsFinished = true;
                 }
             }
-            else
+            if (!IsFinished)
             {
-                // 即使时间轴停在交互闸门处，当前时刻之前的事件也确保已触发
-                ProcessEventsUpTo(CurrentTime);
+                UpdateDialogueSounds();
+                UpdateActiveSubtitles(playSound: true);
             }
-
-            // 驱动镜头
             ApplyCurrentCamera();
-
             return IsFinished;
+        }
+
+        internal void MarkFinished()
+        {
+            IsFinished = true;
         }
 
         public void ApplyCurrentCamera()
         {
+            if (cameraEvaluator == null)
+            {
+                return;
+            }
+
             CameraDriver driver = Find.CameraDriver;
             if (driver == null || Find.CurrentMap == null)
             {
@@ -230,8 +284,9 @@ namespace CutsceneFramework
 
             if (!currentInteractiveDialogue.TypewriterCompleted)
             {
-                currentInteractiveDialogue.TypewriterCompleted = true;
-                currentInteractiveDialogue.ActiveElapsed = 9999f;
+                currentInteractiveDialogue.VisibleChars = currentInteractiveDialogue.TotalVisibleChars;
+                currentInteractiveDialogue.LastVisibleChars = currentInteractiveDialogue.VisibleChars;
+                currentInteractiveDialogue.ActiveElapsed = Mathf.Max(currentInteractiveDialogue.ActiveElapsed, 0.16f);
                 return true;
             }
 
@@ -247,36 +302,33 @@ namespace CutsceneFramework
             return true;
         }
 
+        internal bool CanAdvanceFromOverlayClick(Vector2 mousePosition)
+        {
+            return IsWaitingForInput && clickableDialogue == currentInteractiveDialogue
+                && clickableDialogueRect.Contains(mousePosition);
+        }
+
         public void DrawOnGUI()
         {
             Map map = TargetMap ?? Find.CurrentMap;
+            float letterboxH = 0f;
 
-            // 1. 世界层黑屏与渐变遮罩（coverOverlays == false：遮盖地图画面，但允许在其上方绘制无背景字幕或 RPG 对话框）
-            Color underOverlayFade = EvaluateCurtainColor(CurrentTime, coverOverlays: false);
-            if (underOverlayFade.a > 0.001f)
+            if (!IsDialogueOverlay)
             {
-                CutsceneOverlayRenderer.DrawScreenFade(underOverlayFade);
+                CutsceneOverlayRenderer.DrawScreenFade(EvaluateCurtainColor(CurrentTime, coverOverlays: false));
+                float timeRemaining = Mathf.Max(0f, TotalDuration - CurrentTime);
+                letterboxH = CutsceneOverlayRenderer.DrawLetterbox(Def, RealElapsedTime, timeRemaining, IsWaitingForInput);
             }
 
-            // 2. 上下电影宽银幕黑边
-            float timeRemaining = Mathf.Max(0f, TotalDuration - CurrentTime);
-            float letterboxH = CutsceneOverlayRenderer.DrawLetterbox(Def, RealElapsedTime, timeRemaining, IsWaitingForInput);
-
-            // 3. 电影式无背景字幕轨道（可在黑屏之上清晰浮现幕间字幕）
             DrawActiveSubtitles(letterboxH, map);
-
-            // 4. RPG 式对话框轨道（可在黑屏之上弹出旁白或黑暗对话）
             DrawActiveDialogues(letterboxH, map);
 
-            // 5. 顶层全局黑屏/渐变遮罩（coverOverlays == true：连同字幕与 RPG 对话框一并遮盖）
-            Color overOverlayFade = EvaluateCurtainColor(CurrentTime, coverOverlays: true);
-            if (overOverlayFade.a > 0.001f)
+            if (!IsDialogueOverlay)
             {
-                CutsceneOverlayRenderer.DrawScreenFade(overOverlayFade);
+                CutsceneOverlayRenderer.DrawScreenFade(EvaluateCurtainColor(CurrentTime, coverOverlays: true));
             }
 
-            // 6. 右上角淡雅 ESC 跳过提示
-            CutsceneOverlayRenderer.DrawEscSkipHint(Def, RealElapsedTime, letterboxH);
+            CutsceneOverlayRenderer.DrawEscSkipHint(Def, RealElapsedTime, letterboxH, AllowEscSkip);
         }
 
         private void RefreshInteractiveDialogueGate(float dt)
@@ -297,14 +349,7 @@ namespace CutsceneFramework
                 }
                 if (CurrentTime >= st.Def.startTime)
                 {
-                    if (!st.Started)
-                    {
-                        st.Started = true;
-                        if (st.Def.typewriterCharsPerSec <= 0f || st.TotalVisibleChars == 0)
-                        {
-                            st.TypewriterCompleted = true;
-                        }
-                    }
+                    st.Started = true;
                     AdvanceDialogueTypewriter(st, dt);
 
                     float gateTime = st.Def.startTime + Mathf.Max(0f, st.Def.duration);
@@ -385,10 +430,6 @@ namespace CutsceneFramework
         private void ActivateDialogue(DialogueRuntimeState st)
         {
             st.Started = true;
-            if (st.Def.typewriterCharsPerSec <= 0f || st.TotalVisibleChars == 0)
-            {
-                st.TypewriterCompleted = true;
-            }
             currentInteractiveDialogue = st;
         }
 
@@ -418,25 +459,60 @@ namespace CutsceneFramework
         private static void AdvanceDialogueTypewriter(DialogueRuntimeState st, float dt)
         {
             st.ActiveElapsed += dt;
-            float speed = st.Def.typewriterCharsPerSec * CutsceneFrameworkMod.Settings.typewriterSpeedMultiplier;
-            if (speed <= 0f || st.TotalVisibleChars <= 0)
+            if (!st.TypewriterCompleted)
             {
-                st.TypewriterCompleted = true;
-                return;
+                int visible = GetTypewriterVisibleCount(st.ActiveElapsed, GetTypewriterSpeed(st.Def.typewriterCharsPerSec), st.TotalVisibleChars);
+                st.VisibleChars = Mathf.Max(st.VisibleChars, visible);
             }
+        }
 
-            int visibleNow = Mathf.FloorToInt(st.ActiveElapsed * speed);
-            if (visibleNow >= st.TotalVisibleChars)
+        private void UpdateDialogueSounds()
+        {
+            DialogueRuntimeState activeInteractive = GetActiveInteractiveDialogue();
+            foreach (DialogueRuntimeState st in dialogueStates)
             {
-                st.TypewriterCompleted = true;
-                visibleNow = st.TotalVisibleChars;
-            }
+                bool advanced = st.VisibleChars > st.LastVisibleChars;
+                st.LastVisibleChars = st.VisibleChars;
+                if (!advanced || st.TickSound == null || !st.Started || st.Dismissed)
+                {
+                    continue;
+                }
 
-            if (st.CachedTickSound != null && visibleNow > st.LastTickedCharCount && visibleNow % 2 == 1)
-            {
-                st.LastTickedCharCount = visibleNow;
-                st.CachedTickSound.PlayOneShotOnCamera();
+                bool isVisible = st.Def.waitForInput ? st == activeInteractive : GetTimedDialogueAlpha(st.Def) > 0.005f;
+                if (isVisible && GetTypewriterSpeed(st.Def.typewriterCharsPerSec) > 0f)
+                {
+                    PlayTypewriterTick(st.TickSound);
+                }
             }
+        }
+
+        private void PlayTypewriterTick(SoundDef sound)
+        {
+            if (sound != null && RealElapsedTime >= nextTypewriterTickTime)
+            {
+                nextTypewriterTickTime = RealElapsedTime + TypewriterTickInterval;
+                sound.PlayOneShotOnCamera();
+            }
+        }
+
+        private static SoundDef ResolveTypewriterSound(string defName)
+        {
+            return string.IsNullOrWhiteSpace(defName) ? null : DefDatabase<SoundDef>.GetNamedSilentFail(defName.Trim());
+        }
+
+        private static float GetTypewriterSpeed(float charsPerSec)
+        {
+            float speed = charsPerSec * CutsceneFrameworkMod.Settings.typewriterSpeedMultiplier;
+            return float.IsFinite(speed) ? speed : 0f;
+        }
+
+        private static int GetTypewriterVisibleCount(float elapsed, float speed, int totalChars)
+        {
+            if (speed <= 0f)
+            {
+                return totalChars;
+            }
+            return Mathf.FloorToInt(Mathf.Min(elapsed * speed, totalChars));
         }
 
         private void ProcessEventsUpTo(float time)
@@ -482,13 +558,18 @@ namespace CutsceneFramework
                     {
                         Log.Error($"[CutsceneFramework] Exception in event handler '{ev.eventId}': {ex}");
                     }
+
+                    if (IsFinished)
+                    {
+                        return;
+                    }
                 }
             }
         }
 
         public void TriggerShake(float magnitude, float durationSeconds)
         {
-            if (magnitude <= 0f || durationSeconds <= 0f)
+            if (IsDialogueOverlay || magnitude <= 0f || durationSeconds <= 0f)
             {
                 return;
             }
@@ -572,24 +653,15 @@ namespace CutsceneFramework
             return new Color(r, g, b, outA);
         }
 
-        private void DrawActiveSubtitles(float letterboxH, Map map)
+        private void UpdateActiveSubtitles(bool playSound)
         {
-            if (Def.subtitles == null)
+            foreach (SubtitleRuntimeState st in subtitleStates)
             {
-                return;
-            }
-
-            for (int i = 0; i < Def.subtitles.Count; i++)
-            {
-                CutsceneSubtitle sub = Def.subtitles[i];
-                if (sub == null || string.IsNullOrEmpty(sub.text))
-                {
-                    continue;
-                }
-
+                CutsceneSubtitle sub = st.Def;
                 float end = sub.startTime + Mathf.Max(0f, sub.duration);
-                if (CurrentTime < sub.startTime || CurrentTime > end)
+                if (CurrentTime < sub.startTime || CurrentTime > end || string.IsNullOrEmpty(sub.text))
                 {
+                    st.Alpha = 0f;
                     continue;
                 }
 
@@ -597,29 +669,51 @@ namespace CutsceneFramework
                 float remain = end - CurrentTime;
                 float fadeInAlpha = sub.fadeIn > 0.001f ? Mathf.Clamp01(elapsed / sub.fadeIn) : 1f;
                 float fadeOutAlpha = sub.fadeOut > 0.001f ? Mathf.Clamp01(remain / sub.fadeOut) : 1f;
-                float alpha = Mathf.Min(fadeInAlpha, fadeOutAlpha);
+                st.Alpha = Mathf.Min(fadeInAlpha, fadeOutAlpha);
 
                 string fullMain = Context.FormatText(sub.text);
-                string shownMain = fullMain;
-                float speed = sub.typewriterCharsPerSec * CutsceneFrameworkMod.Settings.typewriterSpeedMultiplier;
-                if (speed > 0f)
+                string fullSecondary = Context.FormatText(sub.subText);
+                if (fullMain != st.MainText || fullSecondary != st.SecondaryText)
                 {
-                    int chars = Mathf.FloorToInt(elapsed * speed);
-                    shownMain = RichTextTypewriter.SubstringVisible(fullMain, chars, out _);
+                    st.MainText = fullMain;
+                    st.SecondaryText = fullSecondary;
+                    st.TotalVisibleChars = Mathf.Max(
+                        RichTextTypewriter.CountVisibleCharacters(fullMain),
+                        RichTextTypewriter.CountVisibleCharacters(fullSecondary));
                 }
 
-                string subLine = !string.IsNullOrEmpty(sub.subText) ? Context.FormatText(sub.subText) : null;
+                float speed = GetTypewriterSpeed(sub.typewriterCharsPerSec);
+                int visible = GetTypewriterVisibleCount(elapsed, speed, st.TotalVisibleChars);
+                bool advanced = visible > st.VisibleChars;
+                st.VisibleChars = visible;
+                if (playSound && advanced && speed > 0f && st.Alpha > 0.005f && !string.IsNullOrEmpty(fullMain))
+                {
+                    PlayTypewriterTick(st.TickSound);
+                }
+            }
+        }
+
+        private void DrawActiveSubtitles(float letterboxH, Map map)
+        {
+            foreach (SubtitleRuntimeState st in subtitleStates)
+            {
+                if (st.Alpha <= 0.005f || string.IsNullOrEmpty(st.MainText))
+                {
+                    continue;
+                }
 
                 CutsceneOverlayRenderer.DrawSubtitle(
-                    sub,
-                    shownMain,
-                    fullMain,
-                    subLine,
-                    alpha,
+                    st.Def,
+                    RichTextTypewriter.SubstringVisible(st.MainText, st.VisibleChars, out _),
+                    st.MainText,
+                    RichTextTypewriter.SubstringVisible(st.SecondaryText, st.VisibleChars, out _),
+                    st.SecondaryText,
+                    st.Alpha,
                     letterboxH,
                     map,
                     Context,
-                    InitialCameraRootPos);
+                    InitialCameraRootPos,
+                    Def.font);
             }
         }
 
@@ -634,48 +728,25 @@ namespace CutsceneFramework
                     continue;
                 }
 
-                float end = st.Def.startTime + st.Def.EffectiveAutoDuration;
-                if (CurrentTime < st.Def.startTime || CurrentTime > end)
-                {
-                    continue;
-                }
-
-                float inAlpha = Mathf.Clamp01((CurrentTime - st.Def.startTime) / 0.18f);
-                float outAlpha = Mathf.Clamp01((end - CurrentTime) / 0.22f);
-                float alpha = Mathf.Min(inAlpha, outAlpha);
-
-                string shown = GetVisibleDialogueText(st);
                 CutsceneOverlayRenderer.DrawRpgDialogue(
                     st.Def,
-                    shown,
+                    RichTextTypewriter.SubstringVisible(st.FormattedText, st.VisibleChars, out _),
                     st.FormattedText,
                     st.ResolvedSpeaker,
                     st.SpeakerPawn,
                     st.CustomPortrait,
-                    alpha,
+                    GetTimedDialogueAlpha(st.Def),
                     showContinuePrompt: false,
                     letterboxH,
                     map,
                     Context,
-                    InitialCameraRootPos);
+                    InitialCameraRootPos,
+                    IsDialogueOverlay,
+                    Def.font);
             }
 
             // 2. 绘制当前正在展示或等待点击推进的交互式 RPG 文本框
-            DialogueRuntimeState activeInteractive = currentInteractiveDialogue;
-            if (activeInteractive == null)
-            {
-                // 检查 walk-and-talk（已到达 startTime 但尚未到达 gateTime 暂停点的交互式对话）
-                for (int i = 0; i < dialogueStates.Count; i++)
-                {
-                    DialogueRuntimeState st = dialogueStates[i];
-                    if (st.Def.waitForInput && !st.Dismissed && st.Started && CurrentTime >= st.Def.startTime)
-                    {
-                        activeInteractive = st;
-                        break;
-                    }
-                }
-            }
-
+            DialogueRuntimeState activeInteractive = GetActiveInteractiveDialogue();
             if (activeInteractive != null && !activeInteractive.Dismissed)
             {
                 float alpha = Mathf.Clamp01(activeInteractive.ActiveElapsed / 0.16f);
@@ -683,12 +754,11 @@ namespace CutsceneFramework
                 {
                     alpha = 0.15f;
                 }
-                string shown = GetVisibleDialogueText(activeInteractive);
                 bool showPrompt = activeInteractive == currentInteractiveDialogue && activeInteractive.TypewriterCompleted;
 
-                CutsceneOverlayRenderer.DrawRpgDialogue(
+                Rect dialogueRect = CutsceneOverlayRenderer.DrawRpgDialogue(
                     activeInteractive.Def,
-                    shown,
+                    RichTextTypewriter.SubstringVisible(activeInteractive.FormattedText, activeInteractive.VisibleChars, out _),
                     activeInteractive.FormattedText,
                     activeInteractive.ResolvedSpeaker,
                     activeInteractive.SpeakerPawn,
@@ -698,23 +768,40 @@ namespace CutsceneFramework
                     letterboxH,
                     map,
                     Context,
-                    InitialCameraRootPos);
+                    InitialCameraRootPos,
+                    IsDialogueOverlay,
+                    Def.font);
+                if (IsDialogueOverlay)
+                {
+                    clickableDialogue = activeInteractive;
+                    clickableDialogueRect = dialogueRect;
+                }
             }
         }
 
-        private static string GetVisibleDialogueText(DialogueRuntimeState st)
+        private float GetTimedDialogueAlpha(CutsceneDialogue dialogue)
         {
-            if (st.TypewriterCompleted)
+            float end = dialogue.startTime + dialogue.EffectiveAutoDuration;
+            float inAlpha = Mathf.Clamp01((CurrentTime - dialogue.startTime) / 0.18f);
+            float outAlpha = Mathf.Clamp01((end - CurrentTime) / 0.22f);
+            return Mathf.Min(inAlpha, outAlpha);
+        }
+
+        private DialogueRuntimeState GetActiveInteractiveDialogue()
+        {
+            if (currentInteractiveDialogue != null)
             {
-                return st.FormattedText;
+                return currentInteractiveDialogue;
             }
-            float speed = st.Def.typewriterCharsPerSec * CutsceneFrameworkMod.Settings.typewriterSpeedMultiplier;
-            if (speed <= 0f)
+            // 检查已到达 startTime 但尚未暂停时间轴的交互式对话。
+            foreach (DialogueRuntimeState st in dialogueStates)
             {
-                return st.FormattedText;
+                if (st.Def.waitForInput && !st.Dismissed && st.Started && CurrentTime >= st.Def.startTime)
+                {
+                    return st;
+                }
             }
-            int visibleChars = Mathf.FloorToInt(st.ActiveElapsed * speed);
-            return RichTextTypewriter.SubstringVisible(st.FormattedText, visibleChars, out _);
+            return null;
         }
     }
 }

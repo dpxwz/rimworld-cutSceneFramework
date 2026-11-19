@@ -11,17 +11,27 @@ namespace CutsceneFramework
     /// </summary>
     internal static class HarmonyPatches
     {
+        // Waylith 先向已聚焦的窗口派发按键，再调用 UIRootOnGUI。
+        [HarmonyPatch(typeof(GUI), nameof(GUI.DispatchInputToWindows))]
+        public static class Patch_GUI_DispatchInputToWindows
+        {
+            public static bool Prefix()
+            {
+                return !CutsceneManager.TryHandleDialogueOverlayEsc();
+            }
+        }
+
         /// <summary>
-        /// 1. 隐藏全部游戏 UI（底部栏、殖民者顶栏、资源栏、警报、检视面板、弹窗、地图名字标签、教程框与快捷键），
-        ///    仅绘制过场动画字幕/RPG 对话框并响应 ESC 立即退出！
+        /// 电影式过场替换游戏 UI。仅对话模式先处理叠层输入，再在原版界面上绘制叠层。
         /// </summary>
         [HarmonyPatch(typeof(UIRoot_Play), nameof(UIRoot_Play.UIRootOnGUI))]
         public static class Patch_UIRoot_Play_UIRootOnGUI
         {
             public static bool Prefix()
             {
-                if (!CutsceneManager.IsPlaying)
+                if (!CutsceneManager.IsCinematicPlaying)
                 {
+                    CutsceneManager.HandleDialogueOverlayInput();
                     return true;
                 }
 
@@ -44,6 +54,11 @@ namespace CutsceneFramework
 
                 return false;
             }
+
+            public static void Postfix()
+            {
+                CutsceneManager.DrawDialogueOverlay();
+            }
         }
 
         /// <summary>
@@ -54,7 +69,7 @@ namespace CutsceneFramework
         {
             public static void Postfix(ref bool __result)
             {
-                if (!__result && CutsceneManager.IsPlaying && CutsceneManager.ActiveSession.PauseGame)
+                if (!__result && CutsceneManager.IsCinematicPlaying && CutsceneManager.ActiveSession.PauseGame)
                 {
                     __result = true;
                 }
@@ -69,7 +84,7 @@ namespace CutsceneFramework
         {
             public static void Postfix(ref bool __result)
             {
-                if (__result && CutsceneManager.IsPlaying)
+                if (__result && CutsceneManager.IsCinematicPlaying)
                 {
                     __result = false;
                 }
@@ -84,7 +99,7 @@ namespace CutsceneFramework
         {
             public static bool Prefix()
             {
-                return !CutsceneManager.IsPlaying;
+                return !CutsceneManager.IsCinematicPlaying;
             }
         }
 
@@ -96,7 +111,7 @@ namespace CutsceneFramework
         {
             public static bool Prefix(CameraDriver __instance)
             {
-                if (!CutsceneManager.IsPlaying)
+                if (!CutsceneManager.IsCinematicPlaying)
                 {
                     return true;
                 }
@@ -120,7 +135,7 @@ namespace CutsceneFramework
         {
             public static bool Prefix()
             {
-                return !CutsceneManager.IsPlaying;
+                return !CutsceneManager.IsCinematicPlaying;
             }
         }
 
@@ -132,7 +147,7 @@ namespace CutsceneFramework
         {
             public static bool Prefix()
             {
-                return !CutsceneManager.IsPlaying;
+                return !CutsceneManager.IsCinematicPlaying;
             }
         }
 
@@ -144,7 +159,7 @@ namespace CutsceneFramework
         {
             public static bool Prefix()
             {
-                return !CutsceneManager.IsPlaying;
+                return !CutsceneManager.IsCinematicPlaying;
             }
         }
 
@@ -156,7 +171,7 @@ namespace CutsceneFramework
         {
             public static bool Prefix()
             {
-                return !CutsceneManager.IsPlaying;
+                return !CutsceneManager.IsCinematicPlaying;
             }
         }
 
@@ -168,7 +183,7 @@ namespace CutsceneFramework
         {
             public static bool Prefix()
             {
-                return !CutsceneManager.IsPlaying;
+                return !CutsceneManager.IsCinematicPlaying;
             }
         }
 
@@ -180,7 +195,7 @@ namespace CutsceneFramework
         {
             public static void Postfix(ref bool __result)
             {
-                if (!__result && CutsceneManager.IsPlaying && CutsceneManager.ActiveSession.HideMotes)
+                if (!__result && CutsceneManager.IsCinematicPlaying && CutsceneManager.ActiveSession.HideMotes)
                 {
                     __result = true;
                 }

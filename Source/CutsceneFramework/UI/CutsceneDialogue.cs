@@ -21,7 +21,7 @@ namespace CutsceneFramework
         /// </summary>
         public float duration = 0f;
 
-        /// <summary>是否暂停时间轴等待玩家点击左键 / 按空格 / 按回车进入下一句。</summary>
+        /// <summary>是否等待玩家推进时间轴。仅对话叠层点击框内推进，电影式过场还支持空格和回车。</summary>
         public bool waitForInput = true;
 
         /// <summary>发言人显示名（若为空且设置了 speakerKey，会自动从 CutsceneContext 获取对应角色名）。</summary>
@@ -65,6 +65,10 @@ namespace CutsceneFramework
         /// <summary>文本框最小高度（像素，内容多时会自动增高）。</summary>
         public float boxMinHeight = 138f;
 
+        /// <summary>正文和发言人名牌使用的系统字体名称，留空时继承演出字体。</summary>
+        [NoTranslate]
+        public string font;
+
         /// <summary>正文字号。</summary>
         public int fontSize = 20;
 
@@ -75,7 +79,8 @@ namespace CutsceneFramework
         public float typewriterCharsPerSec = 40f;
 
         /// <summary>打字机跳字音效 DefName（可选，留空则静音）。</summary>
-        public string tickSoundDefName;
+        [NoTranslate]
+        public string tickSoundDefName = "CF_TypewriterTick";
 
         /// <summary>文本框背景色。</summary>
         public Color backgroundColor = new Color(0.06f, 0.08f, 0.11f, 0.92f);

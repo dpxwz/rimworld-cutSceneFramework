@@ -6,8 +6,13 @@
   <CF_Setting_EnableLetterbox>Enable cinematic letterbox bars</CF_Setting_EnableLetterbox>
   <CF_Setting_EnableLetterboxDesc>When disabled, hides top and bottom black letterbox bars across all cutscenes.</CF_Setting_EnableLetterboxDesc>
   <CF_Setting_TypewriterSpeed>Typewriter reveal speed multiplier: {0}</CF_Setting_TypewriterSpeed>
+  <CF_Setting_DialogueOverlaySpeed>Game speed when a dialogue overlay starts</CF_Setting_DialogueOverlaySpeed>
+  <CF_DialogueOverlaySpeed_KeepCurrent>Keep current speed</CF_DialogueOverlaySpeed_KeepCurrent>
+  <CF_DialogueOverlaySpeed_Normal>Set to 1×</CF_DialogueOverlaySpeed_Normal>
+  <CF_DialogueOverlaySpeed_Pause>Pause</CF_DialogueOverlaySpeed_Pause>
   <CF_Setting_ResetDefaults>Reset to Defaults</CF_Setting_ResetDefaults>
 
   <CF_EscToSkipHint>[ESC] Exit Cutscene</CF_EscToSkipHint>
   <CF_DialogueContinueHint>Click / Space ▼</CF_DialogueContinueHint>
+  <CF_OverlayDialogueContinueHint>Click to continue ▼</CF_OverlayDialogueContinueHint>
 </LanguageData>

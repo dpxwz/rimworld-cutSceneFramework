@@ -12,6 +12,11 @@ namespace CutsceneFramework
         {
         }
 
+        public override void GameComponentUpdate()
+        {
+            CutsceneManager.UpdateDialogueOverlay();
+        }
+
         public override void StartedNewGame()
         {
             base.StartedNewGame();

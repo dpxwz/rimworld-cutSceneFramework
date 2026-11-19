@@ -236,4 +236,119 @@
     </subtitles>
   </CutsceneFramework.CutsceneDef>
 
+  <CutsceneFramework.CutsceneDef>
+    <defName>CF_Demo_StayAtDestination</defName>
+    <label>Cutscene Framework XML 镜头保留演示</label>
+    <restoreCameraOnEnd>false</restoreCameraOnEnd>
+    <cameraTrack>
+      <li>
+        <duration>1.8</duration>
+        <to>
+          <normalizedPos>(0.72, 0.68)</normalizedPos>
+        </to>
+        <zoom>2.0</zoom>
+      </li>
+    </cameraTrack>
+    <subtitles>
+      <li>
+        <startTime>1.8</startTime>
+        <duration>1.2</duration>
+        <text>演出结束后，镜头将保留当前位置和缩放</text>
+        <anchor>BottomCenter</anchor>
+      </li>
+    </subtitles>
+  </CutsceneFramework.CutsceneDef>
+
+  <CutsceneFramework.CutsceneDef>
+    <defName>CF_Demo_DialogueOverlay</defName>
+    <playbackMode>DialogueOverlay</playbackMode>
+    <subtitles>
+      <li>
+        <duration>4</duration>
+        <text>通讯频道已接通</text>
+        <subText>左对齐</subText>
+        <screenPos>(0.5, 0.34)</screenPos>
+        <maxWidth>360</maxWidth>
+        <alignment>MiddleLeft</alignment>
+        <typewriterCharsPerSec>8</typewriterCharsPerSec>
+        <tickSoundDefName>CF_TypewriterTick</tickSoundDefName>
+      </li>
+      <li>
+        <duration>4</duration>
+        <text>通讯频道已接通</text>
+        <subText>居中</subText>
+        <anchor>Center</anchor>
+        <maxWidth>360</maxWidth>
+        <alignment>MiddleCenter</alignment>
+        <typewriterCharsPerSec>8</typewriterCharsPerSec>
+        <tickSoundDefName>CF_TypewriterTick</tickSoundDefName>
+      </li>
+      <li>
+        <duration>4</duration>
+        <text>通讯频道已接通</text>
+        <subText>右对齐</subText>
+        <screenPos>(0.5, 0.66)</screenPos>
+        <maxWidth>360</maxWidth>
+        <alignment>MiddleRight</alignment>
+        <typewriterCharsPerSec>8</typewriterCharsPerSec>
+        <tickSoundDefName>CF_TypewriterTick</tickSoundDefName>
+      </li>
+    </subtitles>
+    <dialogues>
+      <li>
+        <startTime>4</startTime>
+        <speakerKey>hero</speakerKey>
+        <text>收到。你可以继续操作殖民地，点击这个对话框收听下一句。</text>
+        <typewriterCharsPerSec>28</typewriterCharsPerSec>
+        <tickSoundDefName>CF_TypewriterTick</tickSoundDefName>
+      </li>
+      <li>
+        <startTime>4</startTime>
+        <speakerKey>hero</speakerKey>
+        <text>通讯结束。点击对话框关闭，或按 ESC 退出。</text>
+        <typewriterCharsPerSec>12</typewriterCharsPerSec>
+        <tickSoundDefName>CF_TypewriterTick</tickSoundDefName>
+      </li>
+    </dialogues>
+  </CutsceneFramework.CutsceneDef>
+
+  <CutsceneFramework.CutsceneDef>
+    <defName>CF_Demo_FontComparison</defName>
+    <playbackMode>DialogueOverlay</playbackMode>
+    <dialogueOverlaySpeed>KeepCurrent</dialogueOverlaySpeed>
+    <font>Consolas</font>
+    <subtitles>
+      <li>
+        <duration>1</duration>
+        <text>Sphinx of black quartz. 0123456789</text>
+        <subText>Consolas</subText>
+        <screenPos>(0.5, 0.18)</screenPos>
+        <fontSize>30</fontSize>
+      </li>
+      <li>
+        <duration>1</duration>
+        <text>Sphinx of black quartz. 0123456789</text>
+        <subText>Georgia</subText>
+        <screenPos>(0.5, 0.35)</screenPos>
+        <fontSize>30</fontSize>
+        <font>Georgia</font>
+      </li>
+    </subtitles>
+    <dialogues>
+      <li>
+        <startTime>0.45</startTime>
+        <speaker>Radio 01</speaker>
+        <text>Sphinx of black quartz. 0123456789&#10;Consolas</text>
+        <typewriterCharsPerSec>0</typewriterCharsPerSec>
+      </li>
+      <li>
+        <startTime>0.45</startTime>
+        <speaker>Radio 01</speaker>
+        <text>Sphinx of black quartz. 0123456789&#10;Georgia</text>
+        <typewriterCharsPerSec>0</typewriterCharsPerSec>
+        <font>Georgia</font>
+      </li>
+    </dialogues>
+  </CutsceneFramework.CutsceneDef>
+
 </Defs>

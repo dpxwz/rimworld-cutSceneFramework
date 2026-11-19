@@ -11,21 +11,31 @@ namespace CutsceneFramework
     /// </summary>
     public class CutsceneDef : Def
     {
+        /// <summary>电影式过场，或保留游戏界面和控制权的字幕／对话叠层。</summary>
+        public CutscenePlaybackMode playbackMode = CutscenePlaybackMode.Cinematic;
+
+        /// <summary>仅对话叠层开始时的倍速策略，默认读取 Mod 设置。</summary>
+        public DialogueOverlaySpeed dialogueOverlaySpeed = DialogueOverlaySpeed.UseModSetting;
+
+        /// <summary>本场演出字幕和对话的默认系统字体名称，留空时使用游戏默认字体。</summary>
+        [NoTranslate]
+        public string font;
+
         /// <summary>
         /// 过场总时长（秒）。若设为 <= 0（默认），框架会自动取所有镜头、黑屏、字幕、对话、遮罩与事件轨道的最大结束时刻。
         /// </summary>
         public float totalDuration = -1f;
 
-        /// <summary>过场期间是否强制暂停游戏世界模拟（默认 true）。</summary>
+        /// <summary>电影式过场期间是否强制暂停游戏世界模拟（默认 true）。</summary>
         public bool pauseGame = true;
 
         /// <summary>过场结束后是否将镜头位置和缩放恢复到触发前的状态（默认 true；设为 false 则镜头停留在演出终点）。</summary>
         public bool restoreCameraOnEnd = true;
 
-        /// <summary>过场结束后是否恢复触发前的游戏倍速（默认 true）。</summary>
+        /// <summary>是否恢复触发前的游戏倍速（默认 true）。仅对话叠层只恢复其自动设置且演出期间未被改动的倍速。</summary>
         public bool restoreTimeSpeedOnEnd = true;
 
-        /// <summary>是否允许按 ESC 键立即退出过场动画（默认 true）。</summary>
+        /// <summary>电影式过场是否允许按 ESC 退出（默认 true）。仅对话叠层始终可退出。</summary>
         public bool allowEscSkip = true;
 
         /// <summary>是否在角落显示淡雅的 ESC 退出提示（默认 true，同时受 Mod 设置控制）。</summary>
@@ -126,9 +136,10 @@ namespace CutsceneFramework
                 return totalDuration;
             }
 
-            float maxTime = cameraTrackEndTime;
+            bool cinematic = playbackMode != CutscenePlaybackMode.DialogueOverlay;
+            float maxTime = cinematic ? cameraTrackEndTime : 0f;
 
-            if (blackouts != null)
+            if (cinematic && blackouts != null)
             {
                 for (int i = 0; i < blackouts.Count; i++)
                 {
@@ -167,7 +178,7 @@ namespace CutsceneFramework
                 }
             }
 
-            if (screenFades != null)
+            if (cinematic && screenFades != null)
             {
                 for (int i = 0; i < screenFades.Count; i++)
                 {
@@ -186,7 +197,8 @@ namespace CutsceneFramework
                     CutsceneEventMarker ev = events[i];
                     if (ev != null)
                     {
-                        maxTime = Mathf.Max(maxTime, ev.time + (ev.shakeMagnitude > 0f ? Mathf.Max(0f, ev.shakeDuration) : 0f));
+                        float shakeDuration = cinematic && ev.shakeMagnitude > 0f ? Mathf.Max(0f, ev.shakeDuration) : 0f;
+                        maxTime = Mathf.Max(maxTime, ev.time + shakeDuration);
                     }
                 }
             }

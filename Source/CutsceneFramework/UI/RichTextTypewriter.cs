@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 
 namespace CutsceneFramework
@@ -28,7 +30,7 @@ namespace CutsceneFramework
                     continue;
                 }
                 visible++;
-                i++;
+                i += StringInfo.GetNextTextElementLength(richText.AsSpan(i));
             }
             return visible;
         }
@@ -81,9 +83,10 @@ namespace CutsceneFramework
                     continue;
                 }
 
-                sb.Append(richText[i]);
+                int charLength = StringInfo.GetNextTextElementLength(richText.AsSpan(i));
+                sb.Append(richText, i, charLength);
                 shown++;
-                i++;
+                i += charLength;
             }
 
             while (openTags.Count > 0)

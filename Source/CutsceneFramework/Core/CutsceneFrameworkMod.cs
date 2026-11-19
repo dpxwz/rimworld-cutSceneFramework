@@ -10,6 +10,7 @@ namespace CutsceneFramework
         public bool showEscSkipHint = true;
         public bool enableLetterbox = true;
         public float typewriterSpeedMultiplier = 1f;
+        public DialogueOverlaySpeed dialogueOverlaySpeed = DialogueOverlaySpeed.KeepCurrent;
 
         public override void ExposeData()
         {
@@ -17,6 +18,7 @@ namespace CutsceneFramework
             Scribe_Values.Look(ref showEscSkipHint, "showEscSkipHint", defaultValue: true);
             Scribe_Values.Look(ref enableLetterbox, "enableLetterbox", defaultValue: true);
             Scribe_Values.Look(ref typewriterSpeedMultiplier, "typewriterSpeedMultiplier", defaultValue: 1f);
+            Scribe_Values.Look(ref dialogueOverlaySpeed, "dialogueOverlaySpeed", defaultValue: DialogueOverlaySpeed.KeepCurrent);
         }
     }
 
@@ -26,6 +28,13 @@ namespace CutsceneFramework
 
         private static CutsceneFrameworkSettings settings;
         public static CutsceneFrameworkSettings Settings => settings ??= new CutsceneFrameworkSettings();
+
+        private static readonly DialogueOverlaySpeed[] OverlaySpeedChoices =
+        {
+            DialogueOverlaySpeed.KeepCurrent,
+            DialogueOverlaySpeed.Normal,
+            DialogueOverlaySpeed.Pause
+        };
 
         public CutsceneFrameworkMod(ModContentPack content) : base(content)
         {
@@ -80,12 +89,23 @@ namespace CutsceneFramework
             listing.Label(speedLabel);
             Settings.typewriterSpeedMultiplier = (float)Math.Round(listing.Slider(Settings.typewriterSpeedMultiplier, 0.25f, 3.0f), 2);
 
+            listing.Gap(12f);
+            listing.Label("CF_Setting_DialogueOverlaySpeed".Translate());
+            foreach (DialogueOverlaySpeed speed in OverlaySpeedChoices)
+            {
+                if (listing.RadioButton(("CF_DialogueOverlaySpeed_" + speed).Translate(), Settings.dialogueOverlaySpeed == speed, tabIn: 16f))
+                {
+                    Settings.dialogueOverlaySpeed = speed;
+                }
+            }
+
             listing.Gap(14f);
             if (listing.ButtonText("CF_Setting_ResetDefaults".CanTranslate() ? "CF_Setting_ResetDefaults".Translate().ToString() : "恢复默认设置", widthPct: 0.28f))
             {
                 Settings.showEscSkipHint = true;
                 Settings.enableLetterbox = true;
                 Settings.typewriterSpeedMultiplier = 1f;
+                Settings.dialogueOverlaySpeed = DialogueOverlaySpeed.KeepCurrent;
             }
 
             listing.End();

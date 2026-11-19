@@ -1,4 +1,5 @@
 using UnityEngine;
+using Verse;
 
 namespace CutsceneFramework
 {
@@ -44,6 +45,10 @@ namespace CutsceneFramework
         /// <summary>字幕最大排版宽度（若 <= 1.0 则视为屏幕宽度比例，> 1.0 视为像素宽度）。</summary>
         public float maxWidth = 0.78f;
 
+        /// <summary>主副字幕使用的系统字体名称，留空时继承演出字体。</summary>
+        [NoTranslate]
+        public string font;
+
         /// <summary>主字幕像素字号（Waylith FreeType 矢量渲染，支持任意字号如 20、26、36）。</summary>
         public int fontSize = 25;
 
@@ -53,7 +58,7 @@ namespace CutsceneFramework
         /// <summary>字体样式（Normal / Bold / Italic / BoldAndItalic）。</summary>
         public FontStyle fontStyle = FontStyle.Normal;
 
-        /// <summary>文本对齐方式。</summary>
+        /// <summary>主副字幕在排版区域内的对齐方式。逐字显现时，MiddleLeft 固定左端，MiddleRight 固定右端。</summary>
         public TextAnchor alignment = TextAnchor.MiddleCenter;
 
         /// <summary>主字幕颜色。</summary>
@@ -62,7 +67,11 @@ namespace CutsceneFramework
         /// <summary>阴影与描边颜色。</summary>
         public Color shadowColor = new Color(0f, 0f, 0f, 0.92f);
 
-        /// <summary>打字机每秒显现字数（<= 0 表示整句直接淡入显现）。</summary>
+        /// <summary>主副字幕各自每秒显现字数（<= 0 表示整句直接淡入）。</summary>
         public float typewriterCharsPerSec = 0f;
+
+        /// <summary>打字机音效 DefName，留空则静音。</summary>
+        [NoTranslate]
+        public string tickSoundDefName = "CF_TypewriterTick";
     }
 }

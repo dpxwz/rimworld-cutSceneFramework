@@ -13,8 +13,11 @@ namespace CutsceneFramework
     {
         private static CutsceneSession activeSession;
 
-        /// <summary>当前是否正处于过场动画状态。</summary>
+        /// <summary>当前是否有电影式过场或仅对话叠层正在播放。</summary>
         public static bool IsPlaying => activeSession != null && !activeSession.IsFinished;
+
+        /// <summary>当前是否由电影式过场接管游戏界面和控制权。</summary>
+        public static bool IsCinematicPlaying => IsPlaying && !activeSession.IsDialogueOverlay;
 
         /// <summary>获取当前正在播放的过场动画会话（未播放时为 null）。</summary>
         public static CutsceneSession ActiveSession => activeSession;
@@ -72,21 +75,22 @@ namespace CutsceneFramework
                 return false;
             }
 
+            bool isOverlay = def.playbackMode == CutscenePlaybackMode.DialogueOverlay;
             Map initialMap = Find.CurrentMap;
             Map targetMap = context?.TargetMap ?? initialMap;
-            if (targetMap == null)
+            if (!isOverlay && targetMap == null)
             {
                 Log.Warning("[CutsceneFramework] Cannot play cutscene because there is no active Map.");
                 return false;
             }
 
-            // 如果已有过场正在播放，继承其“进过场之前”的原始玩家镜头与倍速快照，避免连续播放两段过场丢失原始状态
+            // 连续的电影式过场沿用原始快照。切换播放模式时，先结束原有会话并恢复其状态。
             Vector3 preCamPos;
             float preCamSize;
             TimeSpeed preTimeSpeed;
             bool preWorldRendered;
 
-            if (activeSession != null)
+            if (activeSession != null && !activeSession.IsDialogueOverlay && !isOverlay)
             {
                 preCamPos = activeSession.InitialCameraRootPos;
                 preCamSize = activeSession.InitialCameraRootSize;
@@ -96,31 +100,45 @@ namespace CutsceneFramework
 
                 CutsceneSession interrupted = activeSession;
                 activeSession = null;
+                interrupted.MarkFinished();
                 InvokeEndCallbacks(interrupted, CutsceneEndReason.Interrupted);
+                if (activeSession != null)
+                {
+                    return false;
+                }
             }
             else
             {
+                Stop();
+                if (activeSession != null)
+                {
+                    return false;
+                }
+
+                initialMap = Find.CurrentMap;
+                targetMap = context?.TargetMap ?? initialMap;
                 preWorldRendered = WorldRendererUtility.WorldSelected;
                 preCamPos = CameraDriverBridge.GetCurrentRootPos(Find.CameraDriver);
                 preCamSize = CameraDriverBridge.GetCurrentRootSize(Find.CameraDriver);
                 preTimeSpeed = Find.TickManager != null ? Find.TickManager.CurTimeSpeed : TimeSpeed.Normal;
             }
 
-            // 若玩家在世界地图界面，自动切回殖民地局部地图渲染
-            if (WorldRendererUtility.WorldSelected)
+            if (!isOverlay)
             {
-                CameraJumper.TryHideWorld();
-            }
+                if (WorldRendererUtility.WorldSelected)
+                {
+                    CameraJumper.TryHideWorld();
+                }
 
-            if (Find.CurrentMap != targetMap && Current.Game.Maps.Contains(targetMap))
-            {
-                Current.Game.CurrentMap = targetMap;
-            }
+                if (Find.CurrentMap != targetMap && Current.Game.Maps.Contains(targetMap))
+                {
+                    Current.Game.CurrentMap = targetMap;
+                }
 
-            // 关闭当前已打开的底部主菜单标签页（如建筑菜单、研究树或 ESC 菜单），确保画面彻底纯净
-            if (Find.MainTabsRoot != null && Find.MainTabsRoot.OpenTab != null)
-            {
-                Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+                if (Find.MainTabsRoot != null && Find.MainTabsRoot.OpenTab != null)
+                {
+                    Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+                }
             }
 
             CutsceneSession session = new CutsceneSession(
@@ -135,13 +153,19 @@ namespace CutsceneFramework
 
             activeSession = session;
 
-            if (session.PauseGame && Find.TickManager != null)
+            if (session.IsDialogueOverlay)
             {
-                Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+                ApplyOverlaySpeed(session);
             }
+            else
+            {
+                if (session.PauseGame && Find.TickManager != null)
+                {
+                    Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+                }
 
-            // 立即应用首帧镜头状态，避免出现 1 帧跳变
-            session.ApplyCurrentCamera();
+                session.ApplyCurrentCamera();
+            }
 
             try
             {
@@ -167,6 +191,7 @@ namespace CutsceneFramework
 
             CutsceneSession ended = activeSession;
             activeSession = null;
+            ended.MarkFinished();
 
             if (Current.ProgramState == ProgramState.Playing && Current.Game != null && reason != CutsceneEndReason.StateInvalidated)
             {
@@ -186,21 +211,83 @@ namespace CutsceneFramework
 
         internal static void UpdateFromCameraDriver()
         {
-            if (activeSession == null)
+            if (IsCinematicPlaying)
+            {
+                UpdateSession(activeSession);
+            }
+        }
+
+        internal static void UpdateDialogueOverlay()
+        {
+            CutsceneSession session = activeSession;
+            if (session?.IsDialogueOverlay != true)
             {
                 return;
             }
 
-            if (Current.ProgramState != ProgramState.Playing || Current.Game == null || Find.CurrentMap == null)
+            UpdateSession(session);
+        }
+
+        private static void UpdateSession(CutsceneSession session)
+        {
+            if (Current.ProgramState != ProgramState.Playing || Current.Game == null
+                || (!session.IsDialogueOverlay && Find.CurrentMap == null))
             {
                 Stop(CutsceneEndReason.StateInvalidated);
                 return;
             }
 
-            bool finished = activeSession.TickFrame(RealTime.realDeltaTime);
-            if (finished)
+            if (session.AppliedOverlaySpeed.HasValue && Find.TickManager?.CurTimeSpeed != session.AppliedOverlaySpeed)
+            {
+                session.AppliedOverlaySpeed = null;
+            }
+
+            if (session.TickFrame(RealTime.realDeltaTime) && activeSession == session)
             {
                 Stop(CutsceneEndReason.Completed);
+            }
+        }
+
+        internal static bool TryHandleDialogueOverlayEsc()
+        {
+            return activeSession?.IsDialogueOverlay == true && Event.current is Event ev && TryHandleEsc(activeSession, ev);
+        }
+
+        internal static void HandleDialogueOverlayInput()
+        {
+            CutsceneSession session = activeSession;
+            if (session?.IsDialogueOverlay != true)
+            {
+                return;
+            }
+
+            Event ev = Event.current;
+            if (ev == null || TryHandleEsc(session, ev))
+            {
+                return;
+            }
+
+            if (ev.type == EventType.MouseDown && ev.button == 0 && session.CanAdvanceFromOverlayClick(ev.mousePosition))
+            {
+                ev.Use();
+                session.HandleAdvanceInput();
+            }
+        }
+
+        internal static void DrawDialogueOverlay()
+        {
+            if (activeSession?.IsDialogueOverlay == true && Event.current?.type == EventType.Repaint)
+            {
+                Color previousColor = GUI.color;
+                GUI.color = Color.white;
+                try
+                {
+                    activeSession.DrawOnGUI();
+                }
+                finally
+                {
+                    GUI.color = previousColor;
+                }
             }
         }
 
@@ -216,10 +303,8 @@ namespace CutsceneFramework
             if (ev != null)
             {
                 // 1. 最高优先级：按下 ESC 直接立即退出过场动画，并吞掉事件防止弹出原版主菜单！
-                if (session.AllowEscSkip && ev.type == EventType.KeyDown && ev.keyCode == KeyCode.Escape)
+                if (TryHandleEsc(session, ev))
                 {
-                    ev.Use();
-                    Stop(CutsceneEndReason.CancelledByUser);
                     return;
                 }
 
@@ -255,9 +340,53 @@ namespace CutsceneFramework
             }
         }
 
+        private static bool TryHandleEsc(CutsceneSession session, Event ev)
+        {
+            if (!session.AllowEscSkip || ev.type != EventType.KeyDown || ev.keyCode != KeyCode.Escape)
+            {
+                return false;
+            }
+
+            ev.Use();
+            Stop(CutsceneEndReason.CancelledByUser);
+            return true;
+        }
+
         internal static void RaiseCutsceneEvent(CutsceneSession session, string eventId)
         {
             OnCutsceneEvent?.Invoke(session, eventId);
+        }
+
+        private static void ApplyOverlaySpeed(CutsceneSession session)
+        {
+            TickManager tickManager = Find.TickManager;
+            if (tickManager == null)
+            {
+                return;
+            }
+
+            DialogueOverlaySpeed speed = session.Def.dialogueOverlaySpeed;
+            if (speed == DialogueOverlaySpeed.UseModSetting)
+            {
+                speed = CutsceneFrameworkMod.Settings.dialogueOverlaySpeed;
+            }
+
+            switch (speed)
+            {
+                case DialogueOverlaySpeed.Normal:
+                    tickManager.CurTimeSpeed = TimeSpeed.Normal;
+                    break;
+                case DialogueOverlaySpeed.Pause:
+                    tickManager.Pause();
+                    break;
+                default:
+                    return;
+            }
+
+            if (tickManager.CurTimeSpeed != session.InitialTimeSpeed)
+            {
+                session.AppliedOverlaySpeed = tickManager.CurTimeSpeed;
+            }
         }
 
         private static void RestorePostCutsceneState(CutsceneSession session)
@@ -286,9 +415,11 @@ namespace CutsceneFramework
                     }
                 }
 
-                if (session.RestoreTimeSpeedOnEnd && Find.TickManager != null)
+                TickManager tickManager = Find.TickManager;
+                if (session.RestoreTimeSpeedOnEnd && tickManager != null
+                    && (!session.IsDialogueOverlay || session.AppliedOverlaySpeed == tickManager.CurTimeSpeed))
                 {
-                    Find.TickManager.CurTimeSpeed = session.InitialTimeSpeed;
+                    tickManager.CurTimeSpeed = session.InitialTimeSpeed;
                 }
             }
             catch (Exception ex)

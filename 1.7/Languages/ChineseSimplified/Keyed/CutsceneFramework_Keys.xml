@@ -6,8 +6,13 @@
   <CF_Setting_EnableLetterbox>允许显示上下电影宽银幕黑边 (Letterbox)</CF_Setting_EnableLetterbox>
   <CF_Setting_EnableLetterboxDesc>关闭后将全局隐藏过场动画上下的黑色宽银幕遮幅。</CF_Setting_EnableLetterboxDesc>
   <CF_Setting_TypewriterSpeed>打字机文字显现速度倍率: {0}</CF_Setting_TypewriterSpeed>
+  <CF_Setting_DialogueOverlaySpeed>仅对话叠层开始时的游戏速度</CF_Setting_DialogueOverlaySpeed>
+  <CF_DialogueOverlaySpeed_KeepCurrent>保持当前速度</CF_DialogueOverlaySpeed_KeepCurrent>
+  <CF_DialogueOverlaySpeed_Normal>设为一倍速</CF_DialogueOverlaySpeed_Normal>
+  <CF_DialogueOverlaySpeed_Pause>暂停游戏</CF_DialogueOverlaySpeed_Pause>
   <CF_Setting_ResetDefaults>恢复默认设置</CF_Setting_ResetDefaults>
 
   <CF_EscToSkipHint>[ESC] 退出过场</CF_EscToSkipHint>
   <CF_DialogueContinueHint>点击 / 空格 继续 ▼</CF_DialogueContinueHint>
+  <CF_OverlayDialogueContinueHint>点击对话框继续 ▼</CF_OverlayDialogueContinueHint>
 </LanguageData>

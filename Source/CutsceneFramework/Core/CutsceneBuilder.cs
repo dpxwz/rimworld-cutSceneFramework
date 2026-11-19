@@ -34,6 +34,20 @@ namespace CutsceneFramework
             return this;
         }
 
+        /// <summary>指定本场演出字幕和对话的默认系统字体名称。</summary>
+        public CutsceneBuilder WithFont(string font)
+        {
+            def.font = font;
+            return this;
+        }
+
+        public CutsceneBuilder AsDialogueOverlay(DialogueOverlaySpeed speed = DialogueOverlaySpeed.UseModSetting)
+        {
+            def.playbackMode = CutscenePlaybackMode.DialogueOverlay;
+            def.dialogueOverlaySpeed = speed;
+            return this;
+        }
+
         public CutsceneBuilder PauseGame(bool pause = true)
         {
             def.pauseGame = pause;
@@ -347,7 +361,27 @@ namespace CutsceneFramework
             FontStyle fontStyle = FontStyle.Normal,
             float typewriterCharsPerSec = 0f)
         {
-            def.subtitles.Add(new CutsceneSubtitle
+            return AddSubtitle(TextAnchor.MiddleCenter, startTime, duration, text, anchor, normalizedScreenPos,
+                fontSize, color, subText, fadeIn, fadeOut, fontStyle, typewriterCharsPerSec);
+        }
+
+        /// <summary>添加一条带文字对齐设置的电影式无背景字幕。</summary>
+        public CutsceneBuilder AddSubtitle(
+            TextAnchor alignment,
+            float startTime,
+            float duration,
+            string text,
+            CutsceneScreenAnchor anchor = CutsceneScreenAnchor.BottomCenter,
+            Vector2? normalizedScreenPos = null,
+            int fontSize = 25,
+            Color? color = null,
+            string subText = null,
+            float fadeIn = 0.35f,
+            float fadeOut = 0.35f,
+            FontStyle fontStyle = FontStyle.Normal,
+            float typewriterCharsPerSec = 0f)
+        {
+            return AddSubtitle(new CutsceneSubtitle
             {
                 startTime = startTime,
                 duration = duration,
@@ -360,8 +394,18 @@ namespace CutsceneFramework
                 fadeIn = fadeIn,
                 fadeOut = fadeOut,
                 fontStyle = fontStyle,
+                alignment = alignment,
                 typewriterCharsPerSec = typewriterCharsPerSec
             });
+        }
+
+        /// <summary>添加一条完整配置的字幕。</summary>
+        public CutsceneBuilder AddSubtitle(CutsceneSubtitle subtitle)
+        {
+            if (subtitle != null)
+            {
+                def.subtitles.Add(subtitle);
+            }
             return this;
         }
 
@@ -379,7 +423,7 @@ namespace CutsceneFramework
             string portraitPath = null,
             float typewriterCharsPerSec = 42f)
         {
-            def.dialogues.Add(new CutsceneDialogue
+            return AddDialogue(new CutsceneDialogue
             {
                 startTime = startTime,
                 duration = duration,
@@ -393,6 +437,15 @@ namespace CutsceneFramework
                 portraitPath = portraitPath,
                 typewriterCharsPerSec = typewriterCharsPerSec
             });
+        }
+
+        /// <summary>添加一条完整配置的 RPG 对话。</summary>
+        public CutsceneBuilder AddDialogue(CutsceneDialogue dialogue)
+        {
+            if (dialogue != null)
+            {
+                def.dialogues.Add(dialogue);
+            }
             return this;
         }
 

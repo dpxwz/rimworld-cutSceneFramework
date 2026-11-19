@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using RimWorld;
+using RimWorld.Planet;
 using UnityEngine;
 using Verse;
 
@@ -14,13 +15,15 @@ namespace CutsceneFramework
     {
         private readonly struct StyleKey : IEquatable<StyleKey>
         {
+            public readonly Font Font;
             public readonly int FontSize;
             public readonly FontStyle FontStyle;
             public readonly TextAnchor Alignment;
             public readonly bool WordWrap;
 
-            public StyleKey(int fontSize, FontStyle fontStyle, TextAnchor alignment, bool wordWrap)
+            public StyleKey(Font font, int fontSize, FontStyle fontStyle, TextAnchor alignment, bool wordWrap)
             {
+                Font = font;
                 FontSize = fontSize;
                 FontStyle = fontStyle;
                 Alignment = alignment;
@@ -29,7 +32,8 @@ namespace CutsceneFramework
 
             public bool Equals(StyleKey other)
             {
-                return FontSize == other.FontSize
+                return ReferenceEquals(Font, other.Font)
+                    && FontSize == other.FontSize
                     && FontStyle == other.FontStyle
                     && Alignment == other.Alignment
                     && WordWrap == other.WordWrap;
@@ -41,7 +45,8 @@ namespace CutsceneFramework
             {
                 unchecked
                 {
-                    int hash = FontSize;
+                    int hash = Font?.GetHashCode() ?? 0;
+                    hash = (hash * 397) ^ FontSize;
                     hash = (hash * 397) ^ (int)FontStyle;
                     hash = (hash * 397) ^ (int)Alignment;
                     hash = (hash * 397) ^ (WordWrap ? 1 : 0);
@@ -51,12 +56,18 @@ namespace CutsceneFramework
         }
 
         private static readonly Dictionary<StyleKey, GUIStyle> StyleCache = new Dictionary<StyleKey, GUIStyle>();
+        private static readonly Dictionary<string, Font> FontCache = new Dictionary<string, Font>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, Texture2D> PortraitTexCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
         public static GUIStyle GetStyle(int fontSize, FontStyle fontStyle, TextAnchor alignment, bool wordWrap = true)
         {
+            return GetStyle(null, fontSize, fontStyle, alignment, wordWrap);
+        }
+
+        private static GUIStyle GetStyle(Font font, int fontSize, FontStyle fontStyle, TextAnchor alignment, bool wordWrap)
+        {
             int clampedSize = Mathf.Clamp(fontSize, 10, 96);
-            StyleKey key = new StyleKey(clampedSize, fontStyle, alignment, wordWrap);
+            StyleKey key = new StyleKey(font, clampedSize, fontStyle, alignment, wordWrap);
             if (StyleCache.TryGetValue(key, out GUIStyle cached))
             {
                 return cached;
@@ -69,6 +80,7 @@ namespace CutsceneFramework
 
             GUIStyle style = new GUIStyle(template)
             {
+                font = font ?? template?.font,
                 fontSize = clampedSize,
                 fontStyle = fontStyle,
                 alignment = alignment,
@@ -83,6 +95,27 @@ namespace CutsceneFramework
 
             StyleCache[key] = style;
             return style;
+        }
+
+        private static Font ResolveFont(string fontName)
+        {
+            if (string.IsNullOrWhiteSpace(fontName))
+            {
+                return null;
+            }
+
+            fontName = fontName.Trim();
+            if (!FontCache.TryGetValue(fontName, out Font font))
+            {
+                font = Font.CreateDynamicFontFromOSFont(fontName, 16);
+                // Waylith 返回原版 Small 字体索引，表示系统字体缺失或注册失败。
+                if (font != null && font.GameFontIndex == (int)GameFont.Small)
+                {
+                    font = null;
+                }
+                FontCache[fontName] = font;
+            }
+            return font;
         }
 
         public static void DrawScreenFade(Color fadeColor)
@@ -131,6 +164,23 @@ namespace CutsceneFramework
             CutsceneContext context,
             Vector3 initialCamPos)
         {
+            DrawSubtitle(sub, displayMainText, fullMainText, formattedSubText, formattedSubText, alpha, letterboxBarHeight,
+                map, context, initialCamPos, defaultFont: null);
+        }
+
+        internal static void DrawSubtitle(
+            CutsceneSubtitle sub,
+            string displayMainText,
+            string fullMainText,
+            string displaySubText,
+            string fullSubText,
+            float alpha,
+            float letterboxBarHeight,
+            Map map,
+            CutsceneContext context,
+            Vector3 initialCamPos,
+            string defaultFont)
+        {
             if (sub == null || alpha <= 0.005f || string.IsNullOrEmpty(fullMainText))
             {
                 return;
@@ -140,15 +190,16 @@ namespace CutsceneFramework
                 ? Mathf.Clamp(UI.screenWidth * Mathf.Clamp(sub.maxWidth, 0.1f, 0.96f), 200f, UI.screenWidth - 40f)
                 : Mathf.Min(sub.maxWidth, UI.screenWidth - 40f);
 
-            GUIStyle mainStyle = GetStyle(sub.fontSize, sub.fontStyle, sub.alignment, wordWrap: true);
+            Font font = ResolveFont(sub.font) ?? ResolveFont(defaultFont);
+            GUIStyle mainStyle = GetStyle(font, sub.fontSize, sub.fontStyle, sub.alignment, wordWrap: true);
             float mainHeight = Mathf.Max(sub.fontSize + 8f, mainStyle.CalcHeight(new GUIContent(fullMainText), widthPx) + 4f);
 
             GUIStyle secondaryStyle = null;
             float secondaryHeight = 0f;
-            if (!string.IsNullOrEmpty(formattedSubText))
+            if (!string.IsNullOrEmpty(fullSubText))
             {
-                secondaryStyle = GetStyle(sub.subFontSize, FontStyle.Normal, sub.alignment, wordWrap: true);
-                secondaryHeight = Mathf.Max(sub.subFontSize + 6f, secondaryStyle.CalcHeight(new GUIContent(formattedSubText), widthPx) + 2f) + 4f;
+                secondaryStyle = GetStyle(font, sub.subFontSize, FontStyle.Normal, sub.alignment, wordWrap: true);
+                secondaryHeight = Mathf.Max(sub.subFontSize + 6f, secondaryStyle.CalcHeight(new GUIContent(fullSubText), widthPx) + 2f) + 4f;
             }
 
             float totalHeight = mainHeight + secondaryHeight;
@@ -171,11 +222,11 @@ namespace CutsceneFramework
 
             DrawShadowedBorderlessText(mainRect, displayMainText, mainStyle, fg, sh);
 
-            if (secondaryStyle != null && !string.IsNullOrEmpty(formattedSubText))
+            if (secondaryStyle != null)
             {
                 Rect subRect = new Rect(totalRect.x, mainRect.yMax + 4f, totalRect.width, secondaryHeight - 4f);
                 Color subFg = new Color(sub.color.r * 0.92f, sub.color.g * 0.92f, sub.color.b * 0.92f, sub.color.a * 0.88f * alpha);
-                DrawShadowedBorderlessText(subRect, formattedSubText, secondaryStyle, subFg, sh);
+                DrawShadowedBorderlessText(subRect, displaySubText, secondaryStyle, subFg, sh);
             }
         }
 
@@ -196,9 +247,29 @@ namespace CutsceneFramework
             CutsceneContext context,
             Vector3 initialCamPos)
         {
+            DrawRpgDialogue(dlg, displayBodyText, fullBodyText, resolvedSpeakerName, speakerPawn, customPortrait,
+                alpha, showContinuePrompt, letterboxBarHeight, map, context, initialCamPos, isOverlay: false, defaultFont: null);
+        }
+
+        internal static Rect DrawRpgDialogue(
+            CutsceneDialogue dlg,
+            string displayBodyText,
+            string fullBodyText,
+            string resolvedSpeakerName,
+            Pawn speakerPawn,
+            Texture2D customPortrait,
+            float alpha,
+            bool showContinuePrompt,
+            float letterboxBarHeight,
+            Map map,
+            CutsceneContext context,
+            Vector3 initialCamPos,
+            bool isOverlay,
+            string defaultFont)
+        {
             if (dlg == null || alpha <= 0.005f)
             {
-                return;
+                return default;
             }
 
             float boxW = dlg.boxWidth <= 1.001f
@@ -213,7 +284,8 @@ namespace CutsceneFramework
             float textAreaWidth = hasPortrait ? (boxW - padOuter * 3f - portraitSlotSize) : (boxW - padOuter * 2f);
             textAreaWidth = Mathf.Max(140f, textAreaWidth);
 
-            GUIStyle bodyStyle = GetStyle(dlg.fontSize, FontStyle.Normal, TextAnchor.UpperLeft, wordWrap: true);
+            Font font = ResolveFont(dlg.font) ?? ResolveFont(defaultFont);
+            GUIStyle bodyStyle = GetStyle(font, dlg.fontSize, FontStyle.Normal, TextAnchor.UpperLeft, wordWrap: true);
             float measuredBodyH = bodyStyle.CalcHeight(new GUIContent(fullBodyText ?? string.Empty), textAreaWidth);
             float contentMinH = hasPortrait ? (portraitSlotSize + padOuter * 2f) : dlg.boxMinHeight;
             float boxH = Mathf.Max(dlg.boxMinHeight, contentMinH, measuredBodyH + padOuter * 2f + 16f);
@@ -226,7 +298,7 @@ namespace CutsceneFramework
                 boxW,
                 boxH,
                 letterboxBarHeight,
-                defaultBottomMargin: 28f,
+                defaultBottomMargin: isOverlay ? 56f : 28f,
                 map,
                 context,
                 initialCamPos);
@@ -254,7 +326,7 @@ namespace CutsceneFramework
             // 3. 角色名牌（Nameplate）
             if (!string.IsNullOrEmpty(resolvedSpeakerName))
             {
-                GUIStyle speakerStyle = GetStyle(dlg.speakerFontSize, FontStyle.Bold, TextAnchor.MiddleCenter, wordWrap: false);
+                GUIStyle speakerStyle = GetStyle(font, dlg.speakerFontSize, FontStyle.Bold, TextAnchor.MiddleCenter, wordWrap: false);
                 Vector2 speakerTextSize = speakerStyle.CalcSize(new GUIContent(resolvedSpeakerName));
                 float plateW = Mathf.Clamp(speakerTextSize.x + 36f, 110f, boxRect.width - 40f);
                 float plateH = Mathf.Max(30f, speakerTextSize.y + 10f);
@@ -316,20 +388,28 @@ namespace CutsceneFramework
                 float bob = Mathf.Sin(Time.realtimeSinceStartup * 6.5f) * 2.5f;
                 float pulse = 0.65f + 0.35f * Mathf.Sin(Time.realtimeSinceStartup * 5f);
                 GUIStyle promptStyle = GetStyle(14, FontStyle.Bold, TextAnchor.MiddleRight, wordWrap: false);
-                string hintLabel = "CF_DialogueContinueHint".CanTranslate()
-                    ? "CF_DialogueContinueHint".Translate().ToString()
-                    : "点击 / 空格 继续 ▼";
+                string hintLabel = isOverlay
+                    ? "CF_OverlayDialogueContinueHint".Translate().ToString()
+                    : ("CF_DialogueContinueHint".CanTranslate()
+                        ? "CF_DialogueContinueHint".Translate().ToString()
+                        : "点击 / 空格 继续 ▼");
                 Rect promptRect = new Rect(boxRect.xMax - 210f, boxRect.yMax - 26f + bob, 194f, 22f);
                 GUI.color = new Color(accent.r, accent.g, accent.b, alpha * pulse);
                 GUI.Label(promptRect, hintLabel, promptStyle);
             }
 
             GUI.color = prevColor;
+            return boxRect;
         }
 
         public static void DrawEscSkipHint(CutsceneDef def, float sessionRealElapsed, float letterboxBarHeight)
         {
-            if (def == null || !def.allowEscSkip || !def.showEscHint || !CutsceneFrameworkMod.Settings.showEscSkipHint)
+            DrawEscSkipHint(def, sessionRealElapsed, letterboxBarHeight, def?.allowEscSkip == true);
+        }
+
+        internal static void DrawEscSkipHint(CutsceneDef def, float sessionRealElapsed, float letterboxBarHeight, bool allowEscSkip)
+        {
+            if (def == null || !allowEscSkip || !def.showEscHint || !CutsceneFrameworkMod.Settings.showEscSkipHint)
             {
                 return;
             }
@@ -413,7 +493,8 @@ namespace CutsceneFramework
             float y;
 
             // 1. 世界目标屏幕投影定位
-            if (worldTarget != null || anchor == CutsceneScreenAnchor.WorldTarget)
+            if ((worldTarget != null || anchor == CutsceneScreenAnchor.WorldTarget)
+                && map != null && map == Find.CurrentMap && WorldRendererUtility.DrawingMap && Find.CameraDriver != null)
             {
                 Vector3 worldPos = worldTarget != null
                     ? worldTarget.Resolve(map, context, initialCamPos)

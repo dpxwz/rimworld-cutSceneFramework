@@ -15,6 +15,22 @@ namespace CutsceneFramework
     {
         private const string DebugCategory = "Cutscene Framework";
 
+        [DebugAction(DebugCategory, "Play XML Demo: Font Comparison", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 99)]
+        public static void PlayFontComparisonDemo()
+        {
+            CutsceneManager.Play("CF_Demo_FontComparison");
+        }
+
+        [DebugAction(DebugCategory, "Play XML Demo: Dialogue Overlay", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 98)]
+        public static void PlayDialogueOverlayDemo()
+        {
+            Map map = Find.CurrentMap;
+            if (map != null)
+            {
+                CutsceneManager.Play("CF_Demo_DialogueOverlay", BuildSampleContextFromCurrentMap(map));
+            }
+        }
+
         [DebugAction(DebugCategory, "Play XML Demo: Cinematic Spline + Subtitles + RPG", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 100)]
         public static void PlayXmlShowcaseDemo()
         {
@@ -259,6 +275,12 @@ namespace CutsceneFramework
                     fontSize: 32,
                     fontStyle: FontStyle.Bold)
                 .Play(ctx);
+        }
+
+        [DebugAction(DebugCategory, "Play XML Demo: Stay At Destination On End", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 81)]
+        public static void PlayXmlStayAtEndDemo()
+        {
+            CutsceneManager.Play("CF_Demo_StayAtDestination");
         }
 
         [DebugAction(DebugCategory, "Play Demo: Stay At Destination On End", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 80)]

@@ -15,6 +15,7 @@
 3. **任意位置电影式无背景字幕（`CutsceneSubtitle`）**：
    - 无任何底框背景，采用四向电影描边 + 柔和投影渲染，在雪地、沙漠、火焰或黑夜地表均清晰可读。
    - 支持标准锚点（`BottomCenter`、`Center`、`TopCenter` 等）、**任意归一化屏幕坐标 `screenPos` `(0..1, 0..1)`** 或**世界目标实时屏幕投影 `worldTarget`**。
+   - 主副字幕可按指定速度逐字显现，并播放打字机音效。
 4. **任意位置 RPG 式文本框（`CutsceneDialogue`）**：
    - 精致双层边框底板、可选发言人名牌（Nameplate）、**殖民者 `Pawn` 实时渲染肖像或自定义贴图立绘**（支持左侧/右侧/隐藏）。
    - **富文本安全打字机效果**：支持 `<b>`、`<i>`、`<color=#FFD966>` 等富文本标签，逐字显现绝不露出半截标签。
@@ -33,15 +34,51 @@
 2. 进入任意殖民地存档，打开**开发者模式（Development Mode）**。
 3. 点击顶栏 **Open debug actions menu**，找到 **`Cutscene Framework`** 分类：
    - **`Play XML Demo: Cinematic Spline + Subtitles + RPG`**：演示纯 XML 定义的 Catmull-Rom 曲线运镜、多位置无背景电影字幕与交互式 RPG 对话框。
+   - **`Play XML Demo: Font Comparison`** 会同时以 Consolas 和 Georgia 显示同一句字幕。点击对话框可切换正文和名牌字体，再点击结束演示。
+   - **`Play XML Demo: Dialogue Overlay`** 会用同一句打字机字幕对比左对齐、居中和右对齐，再显示两句点击推进的 RPG 对话。逐字显现时可听到打字机音效，播放时仍可移动镜头、操作游戏 UI 和切换倍速。
    - **`Play Demo: Blackout & Gradient Camera Transition`**：专门演示渐变黑屏 + 全黑无痕跨区切镜、黑屏期间镜头边移动边渐亮、瞬间黑屏 + 黑屏上弹出交互 RPG 对话框。
    - **`Play XML Demo: Blackout Camera Shift`**：演示纯 XML `<blackouts>` 配置渐变黑屏换镜与闭幕黑屏。
    - **`Play C# Builder Demo: Dynamic Colonist Spotlight`**：演示 C# 流式 API 动态抓取当前地图殖民者、2.4x 特写推进、实时角色头像对话、暂停态震屏与多位置对话框。
+   - **`Play XML Demo: Stay At Destination On End`** 通过 XML 设置 `restoreCameraOnEnd = false`，将镜头移到地图固定位置并放大到 2 倍。播放约 3 秒，结束后保留该位置与缩放。
    - **`Play Demo: Stay At Destination On End`**：演示 `restoreCameraOnEnd = false`（演出结束后镜头停留在目标处）。
    - **`Log Current Camera Coordinates & Zoom`**：一键在左下角与控制台输出当前镜头格子、世界坐标、地图归一化坐标与当前缩放倍率，方便制作演出时直接取点。
 
 ---
 
 ## 下游 Mod 接入指南
+
+### 仅对话叠层
+
+在 `CutsceneDef` 中设置 `playbackMode`，即可让现有 Quest、Incident、ThingComp 或 `CutsceneManager.Play` 入口在游戏界面上播放字幕和 RPG 对话。镜头、地图操作和游戏快捷键保持可用。
+
+```xml
+<CutsceneFramework.CutsceneDef>
+  <defName>MyMod_RadioCall</defName>
+  <playbackMode>DialogueOverlay</playbackMode>
+  <dialogueOverlaySpeed>UseModSetting</dialogueOverlaySpeed>
+  <subtitles>
+    <li>
+      <duration>2</duration>
+      <text>收到一条通讯。</text>
+      <typewriterCharsPerSec>12</typewriterCharsPerSec>
+    </li>
+  </subtitles>
+  <dialogues>
+    <li>
+      <startTime>2</startTime>
+      <speaker>通讯员</speaker>
+      <text>补给已经抵达。</text>
+    </li>
+  </dialogues>
+</CutsceneFramework.CutsceneDef>
+```
+
+C# 构建器可以调用 `.AsDialogueOverlay()`，并照常用 `.AddSubtitle(...)`、`.AddDialogue(...)` 和 `.Play(ctx)`。
+
+- `dialogueOverlaySpeed` 默认使用 `UseModSetting`。玩家可在 Mod 设置中选 `KeepCurrent`（默认，保持当前速度）、`Normal`（一倍速）或 `Pause`（暂停）。XML 可直接填写这三个值覆盖 Mod 设置，C# 可将对应的 `DialogueOverlaySpeed` 值传给 `AsDialogueOverlay`。
+- 倍速选项在开始时应用一次，玩家可随时改速或解除暂停。默认在结束时恢复叠层自动改过且播放期间未再改变的速度，可通过 `restoreTimeSpeedOnEnd` 关闭恢复。字幕和打字机按真实时间播放。
+- 按 `ESC` 关闭叠层。`waitForInput` 暂停叠层时间轴，点击对话框可补全打字机或推进台词。字幕与对话可使用屏幕锚点，世界目标在对应地图可见时投影。
+- 叠层支持事件回调和音效。运镜、震屏、黑屏、屏幕渐变和宽银幕黑边仅用于电影式过场。`CutsceneManager.IsPlaying` 可查询任一模式的播放状态，`IsCinematicPlaying` 可查询电影式过场是否正在接管游戏。
 
 ### 方式一：XML `CutsceneDef` 定义
 
@@ -157,18 +194,28 @@ CutsceneBuilder.Create("MyRuntimeCutscene")
     .Letterbox(true, heightRatio: 0.08f)
     .RestoreCameraOnEnd(true)
     .MoveToTarget("hero", duration: 2.0f, zoom: 2.2f, easing: CutsceneEasing.SmootherStep)
-    .AddSubtitle(0.2f, 2.0f, "地点：{PLACE}", normalizedScreenPos: new Vector2(0.2f, 0.18f), fontSize: 26)
+    .AddSubtitle(0.2f, 2.0f, "地点：{PLACE}", normalizedScreenPos: new Vector2(0.2f, 0.18f), fontSize: 26,
+        typewriterCharsPerSec: 16f)
     .AddDialogue(
         startTime: 2.0f,
         speakerKey: "hero",
         text: "这里就是信号源所在的位置……",
-        waitForInput: true)
+        waitForInput: true,
+        typewriterCharsPerSec: 30f)
     // 渐变黑屏并在全黑掩护下将镜头切往远方坐标（也可设置 cameraMoveDuration > 0 让镜头在黑屏期间平滑移动）
     .BlackoutToCell(new IntVec3(150, 0, 150), fadeIn: 0.6f, holdDuration: 0.8f, fadeOut: 0.6f, zoom: 1.6f)
     .AddEvent(time: 2.0f, eventId: "Arrived", shakeMagnitude: 0.15f)
     .HoldOrZoom(duration: 1.5f, zoom: 1.0f)
     .Play(ctx);
 ```
+
+### 字幕和对话的打字机效果
+
+在字幕或 RPG 对话条目上设置 `typewriterCharsPerSec`，单位为每秒字符数。大于 0 时，主副字幕同时以该速度逐字出现，RPG 对话框逐字显示正文。设为 0 或负数时，整句一次显示。字幕默认整句显示，XML 对话默认每秒 40 字，C# 构建器的便捷重载默认每秒 42 字。Mod 设置中的 **打字机文字显现速度倍率** 同时作用于字幕和对话。定时条目在各自的 `duration` 到期后结束，可结合字数调整速度或时长。
+
+字幕的 `alignment` 控制主副字幕在排版区域内的对齐方式，`anchor` 或 `screenPos` 用于放置这个区域。默认 `MiddleCenter` 会让可见文字围绕中点展开。设为 `MiddleLeft` 会固定左边缘并在右侧追加文字。设为 `MiddleRight` 会固定右边缘，每个新字出现在最右侧，已显现的文字随之左移。XML 示例为 `<alignment>MiddleRight</alignment>`，C# 可用 `AddSubtitle(TextAnchor.MiddleRight, 0f, 4f, "通讯频道已接通", typewriterCharsPerSec: 8f)`。
+
+逐字显现默认播放内置音效 `CF_TypewriterTick`。XML 中填写 `<tickSoundDefName>音效的DefName</tickSoundDefName>` 可更换音效，填写 `<tickSoundDefName />` 可静音。C# 可用 `AddSubtitle(CutsceneSubtitle)` 或 `AddDialogue(CutsceneDialogue)` 传入带 `tickSoundDefName` 的条目，设为 `null` 可静音。点击补全文字时静音。
 
 ---
 
@@ -177,6 +224,51 @@ CutsceneBuilder.Create("MyRuntimeCutscene")
 - **任务脚本节点 `QuestNode_PlayCutscene`**：可在 `QuestScriptDef` 中监听 `inSignal` 触发 `cutsceneDef`，并在结束时输出 `outSignalCompleted` / `outSignalCancelled` / `outSignalFinished`。
 - **叙事者事件 `IncidentWorker_Cutscene`**：在 `IncidentDef` 中设置 `<workerClass>CutsceneFramework.IncidentWorker_Cutscene</workerClass>` 并添加 `CutsceneFramework.CutsceneDefExtension`。
 - **建筑/物品组件 `CompProperties_CutsceneTrigger`**：挂在 `ThingDef.comps` 下，支持生成时自动播放（`playOnFirstSpawn`）或选中建筑点击按钮播放（`showGizmo`）。
+
+### 为演出指定字体
+
+在 `CutsceneDef` 上设置 `font`，即可为本场演出的字幕、对话正文和发言人名牌指定默认字体。字幕或对话条目可用自己的 `font` 覆盖。填写系统已安装的字体名称，例如 `Consolas` 或 `Microsoft YaHei`。条目字体留空或不可用时使用演出字体，演出字体留空或不可用时使用游戏默认字体。
+
+```xml
+<Defs>
+  <CutsceneFramework.CutsceneDef>
+    <defName>MyMod_FontExample</defName>
+    <playbackMode>DialogueOverlay</playbackMode>
+    <font>Consolas</font>
+    <subtitles>
+      <li>
+        <duration>2</duration>
+        <text>INCOMING TRANSMISSION</text>
+      </li>
+    </subtitles>
+    <dialogues>
+      <li>
+        <startTime>2</startTime>
+        <font>Microsoft YaHei</font>
+        <speaker>通讯员</speaker>
+        <text>补给已经抵达。</text>
+      </li>
+    </dialogues>
+  </CutsceneFramework.CutsceneDef>
+</Defs>
+```
+
+C# 用 `WithFont` 设置整场字体。单条字幕和对话可通过 `AddSubtitle(CutsceneSubtitle)`、`AddDialogue(CutsceneDialogue)` 传入带 `font` 的条目。
+
+```csharp
+CutsceneBuilder.Create("MyMod_FontExample")
+    .AsDialogueOverlay()
+    .WithFont("Consolas")
+    .AddSubtitle(0f, 2f, "INCOMING TRANSMISSION")
+    .AddDialogue(new CutsceneDialogue
+    {
+        startTime = 2f,
+        font = "Microsoft YaHei",
+        speaker = "通讯员",
+        text = "补给已经抵达。"
+    })
+    .Play();
+```
 
 ---
 

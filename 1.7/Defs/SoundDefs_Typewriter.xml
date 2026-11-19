@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <SoundDef>
+    <defName>CF_TypewriterTick</defName>
+    <maxSimultaneous>1</maxSimultaneous>
+    <subSounds>
+      <li>
+        <onCamera>true</onCamera>
+        <grains>
+          <li Class="AudioGrain_Clip">
+            <clipPath>CutsceneFramework/TypewriterTick</clipPath>
+          </li>
+        </grains>
+        <volumeRange>22~26</volumeRange>
+        <pitchRange>0.94~1.06</pitchRange>
+      </li>
+    </subSounds>
+  </SoundDef>
+</Defs>

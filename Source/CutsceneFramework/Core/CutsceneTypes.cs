@@ -2,6 +2,21 @@ using UnityEngine;
 
 namespace CutsceneFramework
 {
+    public enum CutscenePlaybackMode
+    {
+        Cinematic,
+        DialogueOverlay
+    }
+
+    /// <summary>仅对话叠层开始播放时的倍速策略。</summary>
+    public enum DialogueOverlaySpeed
+    {
+        UseModSetting,
+        KeepCurrent,
+        Normal,
+        Pause
+    }
+
     /// <summary>
     /// 过场动画结束的原因。
     /// </summary>
