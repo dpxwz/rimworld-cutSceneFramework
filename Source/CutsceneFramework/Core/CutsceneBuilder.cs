@@ -449,11 +449,32 @@ namespace CutsceneFramework
             string portraitPath = null,
             float typewriterCharsPerSec = 42f)
         {
+            return AddDialogue(startTime, text, true, autoAdvanceTimeout, speaker, speakerKey, waitForInput, duration,
+                anchor, normalizedScreenPos, portraitSide, portraitPath, typewriterCharsPerSec);
+        }
+
+        /// <summary>在任意屏幕位置添加一条可关闭手动推进的 RPG 式对话框。</summary>
+        public CutsceneBuilder AddDialogue(
+            float startTime,
+            string text,
+            bool allowInteraction,
+            float autoAdvanceTimeout,
+            string speaker = null,
+            string speakerKey = null,
+            bool waitForInput = true,
+            float duration = 0f,
+            CutsceneScreenAnchor anchor = CutsceneScreenAnchor.BottomCenter,
+            Vector2? normalizedScreenPos = null,
+            DialoguePortraitSide portraitSide = DialoguePortraitSide.Left,
+            string portraitPath = null,
+            float typewriterCharsPerSec = 42f)
+        {
             return AddDialogue(new CutsceneDialogue
             {
                 startTime = startTime,
                 duration = duration,
                 waitForInput = waitForInput,
+                allowInteraction = allowInteraction,
                 autoAdvanceTimeout = autoAdvanceTimeout,
                 text = text,
                 speaker = speaker,

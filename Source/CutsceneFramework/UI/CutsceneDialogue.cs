@@ -6,7 +6,7 @@ namespace CutsceneFramework
     /// <summary>
     /// RPG 式文本框定义：
     /// 带有精致边框底板、可选角色名牌、可选 Pawn 实时肖像或自定义贴图立绘、富文本安全打字机效果，
-    /// 支持放置在屏幕任意位置或世界目标旁，可配置为交互推进、交互超时自动推进或非阻塞定时显示。
+    /// 支持放置在屏幕任意位置或世界目标旁，可配置为手动推进、超时自动推进或非阻塞定时显示。
     /// </summary>
     public class CutsceneDialogue
     {
@@ -16,16 +16,22 @@ namespace CutsceneFramework
         /// <summary>
         /// 持续秒数：
         /// - 当 waitForInput=false 时，表示文本框自动显示的秒数（默认若 <=0 则按 3.5 秒计）。
-        /// - 当 waitForInput=true 时，对话在 startTime 开始显示，在 startTime + duration 等待玩家推进。
+        /// - 当 waitForInput=true 时，对话在 startTime 开始显示，在 startTime + duration 暂停时间轴等待推进。
         ///   默认暂停整场时间轴，启用 independentDialogueTimeline 时仅暂停对话时间轴。
         /// </summary>
         public float duration = 0f;
 
-        /// <summary>是否等待玩家推进时间轴。仅对话叠层点击框内推进，电影式过场还支持空格和回车。</summary>
+        /// <summary>是否暂停时间轴等待手动或超时推进。</summary>
         public bool waitForInput = true;
 
         /// <summary>
-        /// 交互对话自动推进前等待的真实秒数，在时间轴因该句暂停且全文显示后开始计时。
+        /// 是否允许玩家补全文字或推进对话。仅对话叠层点击框内，电影式过场还支持空格和回车。
+        /// 当 waitForInput 为 true 且关闭交互时，必须设置正数的 autoAdvanceTimeout。
+        /// </summary>
+        public bool allowInteraction = true;
+
+        /// <summary>
+        /// 对话自动推进前等待的真实秒数，在时间轴因该句暂停且全文显示后开始计时。
         /// 仅在 waitForInput 为 true 且此值大于 0 时生效。
         /// </summary>
         public float autoAdvanceTimeout = 0f;
@@ -101,6 +107,9 @@ namespace CutsceneFramework
         public Color textColor = new Color(0.95f, 0.96f, 0.98f, 1f);
 
         public float EffectiveAutoDuration => duration > 0f ? duration : 3.5f;
+
+        internal bool HasInvalidAdvanceTimeout =>
+            waitForInput && !allowInteraction && (!float.IsFinite(autoAdvanceTimeout) || autoAdvanceTimeout <= 0f);
 
         internal float EndTime => startTime + (waitForInput ? Mathf.Max(0f, duration) : EffectiveAutoDuration);
     }

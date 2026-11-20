@@ -63,6 +63,13 @@ namespace CutsceneFramework
                 return false;
             }
 
+            int invalidDialogueIndex = def.dialogues?.FindIndex(dialogue => dialogue?.HasInvalidAdvanceTimeout == true) ?? -1;
+            if (invalidDialogueIndex >= 0)
+            {
+                Log.Warning($"[CutsceneFramework] Cannot play '{def.defName}': {CutsceneDef.GetDialogueTimeoutError(invalidDialogueIndex)}");
+                return false;
+            }
+
             if (Current.ProgramState != ProgramState.Playing || Current.Game == null)
             {
                 Log.Warning("[CutsceneFramework] Cannot play cutscene when not in Playing state.");
@@ -309,7 +316,7 @@ namespace CutsceneFramework
                 }
 
                 // 2. RPG 交互式对话框推进（左键点击 / Space / Enter）
-                if (session.IsWaitingForInput)
+                if (session.CanAdvanceDialogue)
                 {
                     bool advancePressed =
                         (ev.type == EventType.MouseDown && ev.button == 0) ||

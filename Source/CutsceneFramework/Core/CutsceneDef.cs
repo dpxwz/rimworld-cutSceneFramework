@@ -127,9 +127,18 @@ namespace CutsceneFramework
             {
                 for (int i = 0; i < dialogues.Count; i++)
                 {
-                    if (dialogues[i] != null && dialogues[i].startTime < 0f)
+                    CutsceneDialogue dialogue = dialogues[i];
+                    if (dialogue == null)
+                    {
+                        continue;
+                    }
+                    if (dialogue.startTime < 0f)
                     {
                         yield return $"dialogues[{i}] has negative startTime.";
+                    }
+                    if (dialogue.HasInvalidAdvanceTimeout)
+                    {
+                        yield return GetDialogueTimeoutError(i);
                     }
                 }
             }
@@ -144,6 +153,11 @@ namespace CutsceneFramework
                     }
                 }
             }
+        }
+
+        internal static string GetDialogueTimeoutError(int index)
+        {
+            return $"dialogues[{index}] must specify a positive finite autoAdvanceTimeout when waitForInput is true and allowInteraction is false.";
         }
 
         public float ComputeAutoDuration(float cameraTrackEndTime)

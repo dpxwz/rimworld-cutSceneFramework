@@ -383,7 +383,8 @@
       <li>
         <startTime>0.5</startTime>
         <speakerKey>hero</speakerKey>
-        <text>第二句一直等到你推进第一句才出现。两条时间轴都播完后，演出就会结束。</text>
+        <text>这句会在全文显示三秒后自动推进。两条时间轴都播完后，演出就会结束。</text>
+        <allowInteraction>false</allowInteraction>
         <autoAdvanceTimeout>3</autoAdvanceTimeout>
       </li>
     </dialogues>

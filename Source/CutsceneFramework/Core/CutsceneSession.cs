@@ -85,7 +85,9 @@ namespace CutsceneFramework
         public bool AllowEscSkip => IsDialogueOverlay || (Context.AllowEscSkipOverride ?? Def.allowEscSkip);
         public bool RestoreCameraOnEnd => !IsDialogueOverlay && (Context.RestoreCameraOverride ?? Def.restoreCameraOnEnd);
         public bool RestoreTimeSpeedOnEnd => Context?.RestoreTimeSpeedOverride ?? Def.restoreTimeSpeedOnEnd;
+        /// <summary>对话时间轴是否暂停等待手动或超时推进。</summary>
         public bool IsWaitingForInput => currentInteractiveDialogue != null && !currentInteractiveDialogue.Dismissed;
+        internal bool CanAdvanceDialogue => IsWaitingForInput && currentInteractiveDialogue.Def.allowInteraction;
         internal TimeSpeed? AppliedOverlaySpeed { get; set; }
 
         public CutsceneSession(
@@ -303,7 +305,7 @@ namespace CutsceneFramework
         /// </summary>
         public bool HandleAdvanceInput()
         {
-            if (currentInteractiveDialogue == null || currentInteractiveDialogue.Dismissed)
+            if (!CanAdvanceDialogue)
             {
                 return false;
             }
@@ -334,7 +336,7 @@ namespace CutsceneFramework
 
         internal bool CanAdvanceFromOverlayClick(Vector2 mousePosition)
         {
-            return IsWaitingForInput && clickableDialogue == currentInteractiveDialogue
+            return CanAdvanceDialogue && clickableDialogue == currentInteractiveDialogue
                 && clickableDialogueRect.Contains(mousePosition);
         }
 
@@ -805,7 +807,7 @@ namespace CutsceneFramework
                     Def.font);
             }
 
-            // 2. 绘制当前正在展示或等待点击推进的交互式 RPG 文本框
+            // 2. 绘制当前正在展示或等待推进的 RPG 文本框
             DialogueRuntimeState activeInteractive = GetActiveInteractiveDialogue();
             if (activeInteractive != null && !activeInteractive.Dismissed)
             {
@@ -814,7 +816,8 @@ namespace CutsceneFramework
                 {
                     alpha = 0.15f;
                 }
-                bool showPrompt = activeInteractive == currentInteractiveDialogue && activeInteractive.TypewriterCompleted;
+                bool showPrompt = CanAdvanceDialogue && activeInteractive == currentInteractiveDialogue
+                    && activeInteractive.TypewriterCompleted;
 
                 Rect dialogueRect = CutsceneOverlayRenderer.DrawRpgDialogue(
                     activeInteractive.Def,
