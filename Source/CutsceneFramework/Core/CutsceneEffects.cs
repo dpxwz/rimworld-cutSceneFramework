@@ -1,4 +1,5 @@
 using UnityEngine;
+using Verse;
 
 namespace CutsceneFramework
 {
@@ -171,6 +172,19 @@ namespace CutsceneFramework
 
         /// <summary>是否覆盖在字幕与 RPG 文本框之上（默认 false）。</summary>
         public bool coverOverlays = false;
+    }
+
+    /// <summary>在演出时间轴的指定时刻开始播放一次音频。</summary>
+    public class CutsceneAudioCue
+    {
+        /// <summary>从演出开始计算的秒数。</summary>
+        public float time;
+
+        /// <summary>单次播放的 SoundDef 名称。</summary>
+        [NoTranslate]
+        public string soundDefName;
+
+        internal bool IsValid => float.IsFinite(time) && time >= 0f && !string.IsNullOrWhiteSpace(soundDefName);
     }
 
     /// <summary>

@@ -350,6 +350,12 @@
     <defName>CF_Demo_IndependentDialogue</defName>
     <label>独立 RPG 对话时间轴演示</label>
     <independentDialogueTimeline>true</independentDialogueTimeline>
+    <audioTrack>
+      <li>
+        <time>2</time>
+        <soundDefName>LetterArrive</soundDefName>
+      </li>
+    </audioTrack>
     <cameraTrack>
       <li>
         <duration>6</duration>

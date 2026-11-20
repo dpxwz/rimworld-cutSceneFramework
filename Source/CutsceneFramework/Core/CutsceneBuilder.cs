@@ -499,6 +499,17 @@ namespace CutsceneFramework
             return this;
         }
 
+        /// <summary>在演出时间轴的指定秒数开始播放一次音频。</summary>
+        public CutsceneBuilder AddAudio(float time, string soundDefName)
+        {
+            def.audioTrack.Add(new CutsceneAudioCue
+            {
+                time = time,
+                soundDefName = soundDefName
+            });
+            return this;
+        }
+
         /// <summary>在指定时间点触发镜头震动、音效或自定义回调事件。</summary>
         public CutsceneBuilder AddEvent(
             float time,

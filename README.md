@@ -36,7 +36,7 @@
    - **`Play XML Demo: Cinematic Spline + Subtitles + RPG`**：演示纯 XML 定义的 Catmull-Rom 曲线运镜、多位置无背景电影字幕与交互式 RPG 对话框。
    - **`Play XML Demo: Bundled Font`** 用 Mod 自带的思源黑体显示中英文字幕、对话和名牌，并对比常规与加粗字幕。
    - **`Play XML Demo: Dialogue Overlay`** 会用同一句打字机字幕对比左对齐、居中和右对齐，再显示两句 RPG 对话。第一句可点击推进，全文显示 5 秒后也会自动进入第二句。逐字显现时可听到打字机音效，播放时仍可移动镜头、操作游戏 UI 和切换倍速。
-   - **`Play XML Demo: Independent Dialogue Timeline`** 在第一句等待点击时继续运镜，第 2 秒显示上方字幕，第 5 秒淡出。镜头到达终点后仍可继续推进对话。
+   - **`Play XML Demo: Independent Dialogue Timeline`** 在第一句等待点击时继续运镜，第 2 秒播放提示音并显示上方字幕，第 5 秒字幕淡出。镜头到达终点后仍可继续推进对话。
    - **`Play Demo: Blackout & Gradient Camera Transition`**：专门演示渐变黑屏 + 全黑无痕跨区切镜、黑屏期间镜头边移动边渐亮、瞬间黑屏 + 黑屏上弹出交互 RPG 对话框。
    - **`Play XML Demo: Blackout Camera Shift`**：演示纯 XML `<blackouts>` 配置渐变黑屏换镜与闭幕黑屏。
    - **`Play C# Builder Demo: Dynamic Colonist Spotlight`**：演示 C# 流式 API 动态抓取当前地图殖民者、2.4x 特写推进、实时角色头像对话、暂停态震屏与多位置对话框。
@@ -221,16 +221,34 @@ CutsceneBuilder.Create("MyRuntimeCutscene")
 
 镜头、字幕和 RPG 对话各自通过 `startTime` 排程。只要显示时段与运镜重叠，就能同时播放。默认情况下，交互式 RPG 对话等待推进时会暂停整场时间轴。
 
-在 XML 的 `CutsceneDef` 中设置 `<independentDialogueTimeline>true</independentDialogueTimeline>`，或在 C# 中调用 `.WithIndependentDialogueTimeline()`，即可让等待期间的镜头、字幕、转场和事件继续播放。后续 RPG 对话按对话时间轴排程，玩家推进或超时后，该时间轴从暂停处继续。镜头先播完时会停在终点，整场演出等两条时间轴都完成后才结束。
+在 XML 的 `CutsceneDef` 中设置 `<independentDialogueTimeline>true</independentDialogueTimeline>`，或在 C# 中调用 `.WithIndependentDialogueTimeline()`，即可让等待期间的镜头、字幕、转场、音频和事件继续播放。后续 RPG 对话按对话时间轴排程，玩家推进或超时后，该时间轴从暂停处继续。镜头先播完时会停在终点，整场演出等两条时间轴都完成后才结束。
 
 ```csharp
 CutsceneBuilder.Create("ParallelDialogue")
     .WithIndependentDialogueTimeline()
     .MoveToTarget("hero", duration: 6f, zoom: 1.6f)
     .AddSubtitle(2f, 3f, "西侧哨站", anchor: CutsceneScreenAnchor.TopCenter)
+    .AddAudio(2f, "LetterArrive")
     .AddDialogue(0.5f, "等你准备好，我们再继续。", speakerKey: "hero")
     .Play(ctx);
 ```
+
+### 定点播放音频
+
+在 XML 的 `CutsceneDef` 内添加 `audioTrack`，或在 C# 中调用 `.AddAudio(2f, "LetterArrive")`。每条音频在演出时间轴到达指定秒数时播放一次。电影式过场和仅对话叠层都支持这项功能。
+
+```xml
+<audioTrack>
+  <li>
+    <time>2</time>
+    <soundDefName>LetterArrive</soundDefName>
+  </li>
+</audioTrack>
+```
+
+`soundDefName` 可以引用原版音效，也可以引用下游 Mod 为配音或音效创建的单次播放 `SoundDef`。自定义 WAV 可放进 Mod 的 `Sounds/` 目录，用 `AudioGrain_Clip` 的 `clipPath` 填写相对路径（省略扩展名），并在子音效上设置 `onCamera=true`。可参考框架自带的 `CF_TypewriterTick`。
+
+音频跟随镜头和字幕的时间轴。交互等待暂停整场时，尚未触发的音频会等时间轴恢复后再播放。已触发的音频会按原速播完，即使演出先结束。自动总时长至少覆盖最后一个音频的触发时刻。
 
 ### 字幕和对话的打字机效果
 

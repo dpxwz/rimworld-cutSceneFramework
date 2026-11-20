@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -65,6 +66,7 @@ namespace CutsceneFramework
         private readonly float presentationEndTime;
         private readonly float dialogueEndTime;
         private readonly CameraTrackEvaluator cameraEvaluator;
+        private readonly CutsceneAudioCue[] audioCues;
         private readonly List<SubtitleRuntimeState> subtitleStates = new List<SubtitleRuntimeState>();
         private readonly List<DialogueRuntimeState> dialogueStates = new List<DialogueRuntimeState>();
         private readonly HashSet<int> firedEventIndices = new HashSet<int>();
@@ -76,6 +78,7 @@ namespace CutsceneFramework
         private float activeShakeMagnitude;
         private float activeShakeRemaining;
         private float nextTypewriterTickTime;
+        private int nextAudioCueIndex;
 
         public bool PauseGame => !IsDialogueOverlay && Def.pauseGame;
         public bool HideMotes => !IsDialogueOverlay && Def.hideMotes;
@@ -124,6 +127,10 @@ namespace CutsceneFramework
             dialogueEndTime = independentDialogueTimeline
                 ? Mathf.Min(TotalDuration, def.ComputeDialogueDuration())
                 : TotalDuration;
+            audioCues = def.audioTrack?
+                .Where(cue => cue?.IsValid == true && cue.time <= TotalDuration)
+                .OrderBy(cue => cue.time)
+                .ToArray() ?? Array.Empty<CutsceneAudioCue>();
             PrepareSubtitles();
             PrepareDialogues();
         }
@@ -142,7 +149,7 @@ namespace CutsceneFramework
                     subtitleStates.Add(new SubtitleRuntimeState
                     {
                         Def = sub,
-                        TickSound = ResolveTypewriterSound(sub.tickSoundDefName)
+                        TickSound = ResolveSound(sub.tickSoundDefName)
                     });
                 }
             }
@@ -182,7 +189,7 @@ namespace CutsceneFramework
                     CustomPortrait = customPortrait,
                     TotalVisibleChars = totalVisibleChars,
                     VisibleChars = dlg.typewriterCharsPerSec > 0f ? 0 : totalVisibleChars,
-                    TickSound = ResolveTypewriterSound(dlg.tickSoundDefName)
+                    TickSound = ResolveSound(dlg.tickSoundDefName)
                 });
             }
         }
@@ -229,6 +236,8 @@ namespace CutsceneFramework
             {
                 return true;
             }
+
+            PlayAudioUpTo(CurrentTime);
 
             if (advanceDialogue)
             {
@@ -528,7 +537,7 @@ namespace CutsceneFramework
             }
         }
 
-        private static SoundDef ResolveTypewriterSound(string defName)
+        private static SoundDef ResolveSound(string defName)
         {
             return string.IsNullOrWhiteSpace(defName) ? null : DefDatabase<SoundDef>.GetNamedSilentFail(defName.Trim());
         }
@@ -546,6 +555,22 @@ namespace CutsceneFramework
                 return totalChars;
             }
             return Mathf.FloorToInt(Mathf.Min(elapsed * speed, totalChars));
+        }
+
+        private void PlayAudioUpTo(float time)
+        {
+            while (nextAudioCueIndex < audioCues.Length && audioCues[nextAudioCueIndex].time <= time)
+            {
+                CutsceneAudioCue cue = audioCues[nextAudioCueIndex++];
+                SoundDef sound = ResolveSound(cue.soundDefName);
+                if (sound == null)
+                {
+                    Log.Warning($"[CutsceneFramework] Could not find SoundDef '{cue.soundDefName}' for audio in '{Def.defName}'.");
+                    continue;
+                }
+
+                sound.PlayOneShotOnCamera();
+            }
         }
 
         private void ProcessEventsUpTo(float time)

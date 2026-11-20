@@ -25,7 +25,7 @@ namespace CutsceneFramework
         public string font;
 
         /// <summary>
-        /// 过场总时长（秒）。若设为 <= 0（默认），框架会自动取所有镜头、黑屏、字幕、对话、遮罩与事件轨道的最大结束时刻。
+        /// 过场总时长（秒）。若设为 <= 0（默认），取各轨道结束时刻和音频触发时刻中的最大值。
         /// </summary>
         public float totalDuration = -1f;
 
@@ -73,6 +73,9 @@ namespace CutsceneFramework
 
         /// <summary>通用单段屏幕颜色渐变列表。</summary>
         public List<CutsceneScreenFade> screenFades = new List<CutsceneScreenFade>();
+
+        /// <summary>在演出时间轴上定点播放的音频列表。</summary>
+        public List<CutsceneAudioCue> audioTrack = new List<CutsceneAudioCue>();
 
         /// <summary>时间轴事件标记列表（震屏、音效、自定义 C# 回调）。</summary>
         public List<CutsceneEventMarker> events = new List<CutsceneEventMarker>();
@@ -127,6 +130,17 @@ namespace CutsceneFramework
                     if (dialogues[i] != null && dialogues[i].startTime < 0f)
                     {
                         yield return $"dialogues[{i}] has negative startTime.";
+                    }
+                }
+            }
+
+            if (audioTrack != null)
+            {
+                for (int i = 0; i < audioTrack.Count; i++)
+                {
+                    if (audioTrack[i]?.IsValid != true)
+                    {
+                        yield return $"audioTrack[{i}] must specify a non-negative finite time and a SoundDef name.";
                     }
                 }
             }
@@ -192,6 +206,17 @@ namespace CutsceneFramework
                     {
                         float shakeDuration = cinematic && ev.shakeMagnitude > 0f ? Mathf.Max(0f, ev.shakeDuration) : 0f;
                         maxTime = Mathf.Max(maxTime, ev.time + shakeDuration);
+                    }
+                }
+            }
+
+            if (audioTrack != null)
+            {
+                foreach (CutsceneAudioCue cue in audioTrack)
+                {
+                    if (cue?.IsValid == true)
+                    {
+                        maxTime = Mathf.Max(maxTime, cue.time);
                     }
                 }
             }
