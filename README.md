@@ -34,7 +34,7 @@
 2. 进入任意殖民地存档，打开**开发者模式（Development Mode）**。
 3. 点击顶栏 **Open debug actions menu**，找到 **`Cutscene Framework`** 分类：
    - **`Play XML Demo: Cinematic Spline + Subtitles + RPG`**：演示纯 XML 定义的 Catmull-Rom 曲线运镜、多位置无背景电影字幕与交互式 RPG 对话框。
-   - **`Play XML Demo: Font Comparison`** 会同时以 Consolas 和 Georgia 显示同一句字幕。点击对话框可切换正文和名牌字体，再点击结束演示。
+   - **`Play XML Demo: Bundled Font`** 用 Mod 自带的思源黑体显示中英文字幕、对话和名牌，并对比常规与加粗字幕。
    - **`Play XML Demo: Dialogue Overlay`** 会用同一句打字机字幕对比左对齐、居中和右对齐，再显示两句点击推进的 RPG 对话。逐字显现时可听到打字机音效，播放时仍可移动镜头、操作游戏 UI 和切换倍速。
    - **`Play Demo: Blackout & Gradient Camera Transition`**：专门演示渐变黑屏 + 全黑无痕跨区切镜、黑屏期间镜头边移动边渐亮、瞬间黑屏 + 黑屏上弹出交互 RPG 对话框。
    - **`Play XML Demo: Blackout Camera Shift`**：演示纯 XML `<blackouts>` 配置渐变黑屏换镜与闭幕黑屏。
@@ -227,14 +227,16 @@ CutsceneBuilder.Create("MyRuntimeCutscene")
 
 ### 为演出指定字体
 
-在 `CutsceneDef` 上设置 `font`，即可为本场演出的字幕、对话正文和发言人名牌指定默认字体。字幕或对话条目可用自己的 `font` 覆盖。填写系统已安装的字体名称，例如 `Consolas` 或 `Microsoft YaHei`。条目字体留空或不可用时使用演出字体，演出字体留空或不可用时使用游戏默认字体。
+字幕、对话正文和发言人名牌默认使用 Mod 自带的思源黑体简体中文版（Regular）。可在 `CutsceneDef` 或单条字幕／对话的 `font` 中明确填写 `CF_SourceHanSans`。玩家安装 Mod 后即可使用，支持中英文混排。
+
+字体按条目、整场演出、内置思源黑体、RimWorld 默认字体的顺序回退。`font` 可以填写已定义的包内字体 `defName`，也可以填写系统字体名（如 `Consolas`）。系统字体随玩家系统而异。发布内容时优先使用包内字体。
 
 ```xml
 <Defs>
   <CutsceneFramework.CutsceneDef>
     <defName>MyMod_FontExample</defName>
     <playbackMode>DialogueOverlay</playbackMode>
-    <font>Consolas</font>
+    <font>CF_SourceHanSans</font>
     <subtitles>
       <li>
         <duration>2</duration>
@@ -244,7 +246,6 @@ CutsceneBuilder.Create("MyRuntimeCutscene")
     <dialogues>
       <li>
         <startTime>2</startTime>
-        <font>Microsoft YaHei</font>
         <speaker>通讯员</speaker>
         <text>补给已经抵达。</text>
       </li>
@@ -258,17 +259,29 @@ C# 用 `WithFont` 设置整场字体。单条字幕和对话可通过 `AddSubtit
 ```csharp
 CutsceneBuilder.Create("MyMod_FontExample")
     .AsDialogueOverlay()
-    .WithFont("Consolas")
+    .WithFont("CF_SourceHanSans")
     .AddSubtitle(0f, 2f, "INCOMING TRANSMISSION")
     .AddDialogue(new CutsceneDialogue
     {
         startTime = 2f,
-        font = "Microsoft YaHei",
         speaker = "通讯员",
         text = "补给已经抵达。"
     })
     .Play();
 ```
+
+下游 Mod 可把获准分发的 `.otf` 或 `.ttf` 放进自己的 `Fonts` 文件夹（如 `1.7/Fonts/`），再在 `Defs` 中声明字体。`fontFile` 填文件名并保留扩展名。加载时按游戏配置的 Mod 加载目录顺序查找。然后在演出或条目的 `font` 中填写 `MyMod_DialogueFont`。
+
+```xml
+<Defs>
+  <CutsceneFramework.CutsceneFontDef>
+    <defName>MyMod_DialogueFont</defName>
+    <fontFile>MyDialogueFont.otf</fontFile>
+  </CutsceneFramework.CutsceneFontDef>
+</Defs>
+```
+
+内置字体来自 [Adobe 思源黑体 2.005R](https://github.com/adobe-fonts/source-han-sans/releases/tag/2.005R)，SIL OFL 1.1 许可证随字体一同放在 `1.7/Fonts/`。
 
 ---
 

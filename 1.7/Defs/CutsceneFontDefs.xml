@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <CutsceneFramework.CutsceneFontDef>
+    <defName>CF_SourceHanSans</defName>
+    <fontFile>SourceHanSansSC-Regular.otf</fontFile>
+  </CutsceneFramework.CutsceneFontDef>
+</Defs>

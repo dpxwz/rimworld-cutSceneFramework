@@ -56,7 +56,6 @@ namespace CutsceneFramework
         }
 
         private static readonly Dictionary<StyleKey, GUIStyle> StyleCache = new Dictionary<StyleKey, GUIStyle>();
-        private static readonly Dictionary<string, Font> FontCache = new Dictionary<string, Font>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, Texture2D> PortraitTexCache = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
 
         public static GUIStyle GetStyle(int fontSize, FontStyle fontStyle, TextAnchor alignment, bool wordWrap = true)
@@ -95,27 +94,6 @@ namespace CutsceneFramework
 
             StyleCache[key] = style;
             return style;
-        }
-
-        private static Font ResolveFont(string fontName)
-        {
-            if (string.IsNullOrWhiteSpace(fontName))
-            {
-                return null;
-            }
-
-            fontName = fontName.Trim();
-            if (!FontCache.TryGetValue(fontName, out Font font))
-            {
-                font = Font.CreateDynamicFontFromOSFont(fontName, 16);
-                // Waylith 返回原版 Small 字体索引，表示系统字体缺失或注册失败。
-                if (font != null && font.GameFontIndex == (int)GameFont.Small)
-                {
-                    font = null;
-                }
-                FontCache[fontName] = font;
-            }
-            return font;
         }
 
         public static void DrawScreenFade(Color fadeColor)
@@ -190,7 +168,7 @@ namespace CutsceneFramework
                 ? Mathf.Clamp(UI.screenWidth * Mathf.Clamp(sub.maxWidth, 0.1f, 0.96f), 200f, UI.screenWidth - 40f)
                 : Mathf.Min(sub.maxWidth, UI.screenWidth - 40f);
 
-            Font font = ResolveFont(sub.font) ?? ResolveFont(defaultFont);
+            Font font = CutsceneFontResolver.Resolve(sub.font, defaultFont);
             GUIStyle mainStyle = GetStyle(font, sub.fontSize, sub.fontStyle, sub.alignment, wordWrap: true);
             float mainHeight = Mathf.Max(sub.fontSize + 8f, mainStyle.CalcHeight(new GUIContent(fullMainText), widthPx) + 4f);
 
@@ -284,7 +262,7 @@ namespace CutsceneFramework
             float textAreaWidth = hasPortrait ? (boxW - padOuter * 3f - portraitSlotSize) : (boxW - padOuter * 2f);
             textAreaWidth = Mathf.Max(140f, textAreaWidth);
 
-            Font font = ResolveFont(dlg.font) ?? ResolveFont(defaultFont);
+            Font font = CutsceneFontResolver.Resolve(dlg.font, defaultFont);
             GUIStyle bodyStyle = GetStyle(font, dlg.fontSize, FontStyle.Normal, TextAnchor.UpperLeft, wordWrap: true);
             float measuredBodyH = bodyStyle.CalcHeight(new GUIContent(fullBodyText ?? string.Empty), textAreaWidth);
             float contentMinH = hasPortrait ? (portraitSlotSize + padOuter * 2f) : dlg.boxMinHeight;
@@ -387,7 +365,7 @@ namespace CutsceneFramework
             {
                 float bob = Mathf.Sin(Time.realtimeSinceStartup * 6.5f) * 2.5f;
                 float pulse = 0.65f + 0.35f * Mathf.Sin(Time.realtimeSinceStartup * 5f);
-                GUIStyle promptStyle = GetStyle(14, FontStyle.Bold, TextAnchor.MiddleRight, wordWrap: false);
+                GUIStyle promptStyle = GetStyle(font, 14, FontStyle.Bold, TextAnchor.MiddleRight, wordWrap: false);
                 string hintLabel = isOverlay
                     ? "CF_OverlayDialogueContinueHint".Translate().ToString()
                     : ("CF_DialogueContinueHint".CanTranslate()

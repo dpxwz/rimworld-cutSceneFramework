@@ -65,7 +65,7 @@ namespace CutsceneFramework
         /// <summary>文本框最小高度（像素，内容多时会自动增高）。</summary>
         public float boxMinHeight = 138f;
 
-        /// <summary>正文和发言人名牌使用的系统字体名称，留空时继承演出字体。</summary>
+        /// <summary>正文和发言人名牌的包内字体 Def 名或系统字体名称，留空时继承演出字体。</summary>
         [NoTranslate]
         public string font;
 

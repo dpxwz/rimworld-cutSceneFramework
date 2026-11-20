@@ -316,37 +316,31 @@
     <defName>CF_Demo_FontComparison</defName>
     <playbackMode>DialogueOverlay</playbackMode>
     <dialogueOverlaySpeed>KeepCurrent</dialogueOverlaySpeed>
-    <font>Consolas</font>
+    <font>CF_SourceHanSans</font>
     <subtitles>
       <li>
         <duration>1</duration>
-        <text>Sphinx of black quartz. 0123456789</text>
-        <subText>Consolas</subText>
+        <text>补给已经抵达 · Supply drop 0123456789</text>
+        <subText>思源黑体 · Source Han Sans</subText>
         <screenPos>(0.5, 0.18)</screenPos>
         <fontSize>30</fontSize>
       </li>
       <li>
         <duration>1</duration>
-        <text>Sphinx of black quartz. 0123456789</text>
-        <subText>Georgia</subText>
+        <text>补给已经抵达 · Supply drop 0123456789</text>
         <screenPos>(0.5, 0.35)</screenPos>
         <fontSize>30</fontSize>
-        <font>Georgia</font>
+        <fontStyle>Bold</fontStyle>
+        <font>CF_SourceHanSans</font>
       </li>
     </subtitles>
     <dialogues>
       <li>
         <startTime>0.45</startTime>
-        <speaker>Radio 01</speaker>
-        <text>Sphinx of black quartz. 0123456789&#10;Consolas</text>
+        <speaker>通讯员 · Radio 01</speaker>
+        <text>补给已经抵达。&#10;The supplies have arrived.</text>
         <typewriterCharsPerSec>0</typewriterCharsPerSec>
-      </li>
-      <li>
-        <startTime>0.45</startTime>
-        <speaker>Radio 01</speaker>
-        <text>Sphinx of black quartz. 0123456789&#10;Georgia</text>
-        <typewriterCharsPerSec>0</typewriterCharsPerSec>
-        <font>Georgia</font>
+        <font>CF_SourceHanSans</font>
       </li>
     </dialogues>
   </CutsceneFramework.CutsceneDef>

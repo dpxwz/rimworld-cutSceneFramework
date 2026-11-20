@@ -15,7 +15,7 @@ namespace CutsceneFramework
     {
         private const string DebugCategory = "Cutscene Framework";
 
-        [DebugAction(DebugCategory, "Play XML Demo: Font Comparison", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 99)]
+        [DebugAction(DebugCategory, "Play XML Demo: Bundled Font", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 99)]
         public static void PlayFontComparisonDemo()
         {
             CutsceneManager.Play("CF_Demo_FontComparison");

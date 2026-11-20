@@ -17,7 +17,7 @@ namespace CutsceneFramework
         /// <summary>仅对话叠层开始时的倍速策略，默认读取 Mod 设置。</summary>
         public DialogueOverlaySpeed dialogueOverlaySpeed = DialogueOverlaySpeed.UseModSetting;
 
-        /// <summary>本场演出字幕和对话的默认系统字体名称，留空时使用游戏默认字体。</summary>
+        /// <summary>本场演出的包内字体 Def 名或系统字体名称，留空时使用随框架提供的思源黑体。</summary>
         [NoTranslate]
         public string font;
 

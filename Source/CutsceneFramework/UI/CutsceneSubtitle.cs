@@ -45,7 +45,7 @@ namespace CutsceneFramework
         /// <summary>字幕最大排版宽度（若 <= 1.0 则视为屏幕宽度比例，> 1.0 视为像素宽度）。</summary>
         public float maxWidth = 0.78f;
 
-        /// <summary>主副字幕使用的系统字体名称，留空时继承演出字体。</summary>
+        /// <summary>主副字幕的包内字体 Def 名或系统字体名称，留空时继承演出字体。</summary>
         [NoTranslate]
         public string font;
 

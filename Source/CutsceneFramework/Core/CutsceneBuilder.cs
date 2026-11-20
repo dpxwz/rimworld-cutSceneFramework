@@ -34,7 +34,7 @@ namespace CutsceneFramework
             return this;
         }
 
-        /// <summary>指定本场演出字幕和对话的默认系统字体名称。</summary>
+        /// <summary>指定本场演出字幕和对话的包内字体 Def 名或系统字体名称。</summary>
         public CutsceneBuilder WithFont(string font)
         {
             def.font = font;
