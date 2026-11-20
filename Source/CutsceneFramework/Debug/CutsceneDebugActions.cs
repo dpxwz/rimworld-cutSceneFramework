@@ -15,6 +15,15 @@ namespace CutsceneFramework
     {
         private const string DebugCategory = "Cutscene Framework";
 
+        [DebugAction(DebugCategory, "Play Sound: Low Boom", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap)]
+        public static void PlayLowBoom()
+        {
+            if (!CutsceneSounds.PlayOneShot(CutsceneSounds.LowBoom))
+            {
+                Log.Warning($"[CutsceneFramework] Could not find SoundDef '{CutsceneSounds.LowBoom}'.");
+            }
+        }
+
         [DebugAction(DebugCategory, "Play XML Demo: Bundled Font", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 99)]
         public static void PlayFontComparisonDemo()
         {

@@ -72,6 +72,6 @@ namespace CutsceneFramework
 
         /// <summary>打字机音效 DefName，留空则静音。</summary>
         [NoTranslate]
-        public string tickSoundDefName = "CF_TypewriterTick";
+        public string tickSoundDefName = CutsceneSounds.TypewriterTick;
     }
 }

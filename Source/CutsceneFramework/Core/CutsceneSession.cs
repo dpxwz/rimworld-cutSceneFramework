@@ -151,7 +151,7 @@ namespace CutsceneFramework
                     subtitleStates.Add(new SubtitleRuntimeState
                     {
                         Def = sub,
-                        TickSound = ResolveSound(sub.tickSoundDefName)
+                        TickSound = CutsceneSounds.Resolve(sub.tickSoundDefName)
                     });
                 }
             }
@@ -191,7 +191,7 @@ namespace CutsceneFramework
                     CustomPortrait = customPortrait,
                     TotalVisibleChars = totalVisibleChars,
                     VisibleChars = dlg.typewriterCharsPerSec > 0f ? 0 : totalVisibleChars,
-                    TickSound = ResolveSound(dlg.tickSoundDefName)
+                    TickSound = CutsceneSounds.Resolve(dlg.tickSoundDefName)
                 });
             }
         }
@@ -539,11 +539,6 @@ namespace CutsceneFramework
             }
         }
 
-        private static SoundDef ResolveSound(string defName)
-        {
-            return string.IsNullOrWhiteSpace(defName) ? null : DefDatabase<SoundDef>.GetNamedSilentFail(defName.Trim());
-        }
-
         private static float GetTypewriterSpeed(float charsPerSec)
         {
             float speed = charsPerSec * CutsceneFrameworkMod.Settings.typewriterSpeedMultiplier;
@@ -564,14 +559,10 @@ namespace CutsceneFramework
             while (nextAudioCueIndex < audioCues.Length && audioCues[nextAudioCueIndex].time <= time)
             {
                 CutsceneAudioCue cue = audioCues[nextAudioCueIndex++];
-                SoundDef sound = ResolveSound(cue.soundDefName);
-                if (sound == null)
+                if (!CutsceneSounds.PlayOneShot(cue.soundDefName))
                 {
                     Log.Warning($"[CutsceneFramework] Could not find SoundDef '{cue.soundDefName}' for audio in '{Def.defName}'.");
-                    continue;
                 }
-
-                sound.PlayOneShotOnCamera();
             }
         }
 
@@ -601,11 +592,7 @@ namespace CutsceneFramework
                     TriggerShake(ev.shakeMagnitude, Mathf.Max(0.1f, ev.shakeDuration));
                 }
 
-                if (!string.IsNullOrEmpty(ev.soundDefName))
-                {
-                    SoundDef sound = DefDatabase<SoundDef>.GetNamedSilentFail(ev.soundDefName);
-                    sound?.PlayOneShotOnCamera();
-                }
+                CutsceneSounds.PlayOneShot(ev.soundDefName);
 
                 if (!string.IsNullOrEmpty(ev.eventId))
                 {

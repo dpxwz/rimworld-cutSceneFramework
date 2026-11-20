@@ -235,20 +235,27 @@ CutsceneBuilder.Create("ParallelDialogue")
     .Play(ctx);
 ```
 
-### 定点播放音频
+### 音效库与定点播放
 
-在 XML 的 `CutsceneDef` 内添加 `audioTrack`，或在 C# 中调用 `.AddAudio(2f, "LetterArrive")`。每条音频在演出时间轴到达指定秒数时播放一次。电影式过场和仅对话叠层都支持这项功能。
+| 音效 | XML `SoundDef` | C# |
+| --- | --- | --- |
+| 低沉的「轰」声，约 1.7 秒 | `CF_LowBoom` | `CutsceneSounds.LowBoom` |
+| 打字机短音 | `CF_TypewriterTick` | `CutsceneSounds.TypewriterTick` |
+
+在 XML 的 `CutsceneDef` 内添加 `audioTrack`，或在 C# 中调用 `.AddAudio(2f, CutsceneSounds.LowBoom)`。每条音频在演出时间轴到达指定秒数时播放一次。电影式过场和仅对话叠层都支持这项功能。
 
 ```xml
 <audioTrack>
   <li>
     <time>2</time>
-    <soundDefName>LetterArrive</soundDefName>
+    <soundDefName>CF_LowBoom</soundDefName>
   </li>
 </audioTrack>
 ```
 
-`soundDefName` 可以引用原版音效，也可以引用下游 Mod 为配音或音效创建的单次播放 `SoundDef`。自定义 WAV 可放进 Mod 的 `Sounds/` 目录，用 `AudioGrain_Clip` 的 `clipPath` 填写相对路径（省略扩展名），并在子音效上设置 `onCamera=true`。可参考框架自带的 `CF_TypewriterTick`。
+需要立即播放时，在游戏主线程调用 `CutsceneSounds.PlayOneShot(CutsceneSounds.LowBoom)`。找不到指定的 `SoundDef` 时返回 `false`。在地图上打开开发者动作，选择 `Cutscene Framework` 下的 `Play Sound: Low Boom` 可试听。
+
+`soundDefName` 和 `PlayOneShot` 都接受原版及下游 Mod 的单次播放 `SoundDef` 名称。自定义 WAV 可放进 Mod 的 `Sounds/` 目录，用 `AudioGrain_Clip` 的 `clipPath` 填写相对路径（省略扩展名），并在子音效上设置 `onCamera=true`。可参考框架自带的 `CF_LowBoom`。
 
 音频跟随镜头和字幕的时间轴。交互等待暂停整场时，尚未触发的音频会等时间轴恢复后再播放。已触发的音频会按原速播完，即使演出先结束。自动总时长至少覆盖最后一个音频的触发时刻。
 

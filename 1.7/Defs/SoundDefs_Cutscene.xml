@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <SoundDef>
+    <defName>CF_LowBoom</defName>
+    <subSounds>
+      <li>
+        <onCamera>true</onCamera>
+        <grains>
+          <li Class="AudioGrain_Clip">
+            <clipPath>CutsceneFramework/LowBoom</clipPath>
+          </li>
+        </grains>
+        <volumeRange>65</volumeRange>
+      </li>
+    </subSounds>
+  </SoundDef>
+</Defs>

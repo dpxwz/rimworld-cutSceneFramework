@@ -92,7 +92,7 @@ namespace CutsceneFramework
 
         /// <summary>打字机跳字音效 DefName（可选，留空则静音）。</summary>
         [NoTranslate]
-        public string tickSoundDefName = "CF_TypewriterTick";
+        public string tickSoundDefName = CutsceneSounds.TypewriterTick;
 
         /// <summary>文本框背景色。</summary>
         public Color backgroundColor = new Color(0.06f, 0.08f, 0.11f, 0.92f);
