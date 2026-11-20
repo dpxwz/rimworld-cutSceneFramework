@@ -298,7 +298,8 @@
       <li>
         <startTime>4</startTime>
         <speakerKey>hero</speakerKey>
-        <text>收到。你可以继续操作殖民地，点击这个对话框收听下一句。</text>
+        <text>收到。点击对话框可提前收听下一句，全文显示 5 秒后也会自动推进。</text>
+        <autoAdvanceTimeout>5</autoAdvanceTimeout>
         <typewriterCharsPerSec>28</typewriterCharsPerSec>
         <tickSoundDefName>CF_TypewriterTick</tickSoundDefName>
       </li>

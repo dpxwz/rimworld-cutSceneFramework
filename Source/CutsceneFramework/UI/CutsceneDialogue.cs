@@ -6,7 +6,7 @@ namespace CutsceneFramework
     /// <summary>
     /// RPG 式文本框定义：
     /// 带有精致边框底板、可选角色名牌、可选 Pawn 实时肖像或自定义贴图立绘、富文本安全打字机效果，
-    /// 支持放置在屏幕任意位置或世界目标旁，并支持交互点击推进（waitForInput）或定时自动推进。
+    /// 支持放置在屏幕任意位置或世界目标旁，可配置为交互推进、交互超时自动推进或非阻塞定时显示。
     /// </summary>
     public class CutsceneDialogue
     {
@@ -23,6 +23,12 @@ namespace CutsceneFramework
 
         /// <summary>是否等待玩家推进时间轴。仅对话叠层点击框内推进，电影式过场还支持空格和回车。</summary>
         public bool waitForInput = true;
+
+        /// <summary>
+        /// 交互对话自动推进前等待的真实秒数，在时间轴因该句暂停且全文显示后开始计时。
+        /// 仅在 waitForInput 为 true 且此值大于 0 时生效。
+        /// </summary>
+        public float autoAdvanceTimeout = 0f;
 
         /// <summary>发言人显示名（若为空且设置了 speakerKey，会自动从 CutsceneContext 获取对应角色名）。</summary>
         public string speaker;

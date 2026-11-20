@@ -36,6 +36,7 @@ namespace CutsceneFramework
             public Texture2D CustomPortrait;
             public int TotalVisibleChars;
             public float ActiveElapsed;
+            public float WaitElapsed;
             public int VisibleChars;
             public int LastVisibleChars;
             public SoundDef TickSound;
@@ -199,7 +200,7 @@ namespace CutsceneFramework
             }
 
             // 检查并驱动当前交互式 RPG 对话框
-            RefreshInteractiveDialogueGate(dt);
+            RefreshInteractiveDialogueGate(dt, unscaledDeltaTime);
 
             bool advanceTimeline = !IsWaitingForInput;
             DialogueRuntimeState hitGate = null;
@@ -290,16 +291,20 @@ namespace CutsceneFramework
                 return true;
             }
 
+            DismissInteractiveDialogue();
+            return true;
+        }
+
+        private void DismissInteractiveDialogue()
+        {
             currentInteractiveDialogue.Dismissed = true;
             currentInteractiveDialogue = null;
-
             // 若同一时间点紧接着下一条交互式对话，立即无缝激活下一条，避免一帧闪烁
             DialogueRuntimeState immediateNext = FindImmediateInteractiveDialogueAt(CurrentTime);
             if (immediateNext != null)
             {
                 ActivateDialogue(immediateNext);
             }
-            return true;
         }
 
         internal bool CanAdvanceFromOverlayClick(Vector2 mousePosition)
@@ -331,11 +336,23 @@ namespace CutsceneFramework
             CutsceneOverlayRenderer.DrawEscSkipHint(Def, RealElapsedTime, letterboxH, AllowEscSkip);
         }
 
-        private void RefreshInteractiveDialogueGate(float dt)
+        private void RefreshInteractiveDialogueGate(float dt, float unscaledDeltaTime)
         {
-            if (currentInteractiveDialogue != null && !currentInteractiveDialogue.Dismissed)
+            DialogueRuntimeState active = currentInteractiveDialogue;
+            if (active != null && !active.Dismissed)
             {
-                AdvanceDialogueTypewriter(currentInteractiveDialogue, dt);
+                float timeout = active.Def.autoAdvanceTimeout;
+                if (timeout > 0f && active.TypewriterCompleted)
+                {
+                    active.WaitElapsed += Mathf.Max(0f, unscaledDeltaTime);
+                    if (active.WaitElapsed >= timeout)
+                    {
+                        DismissInteractiveDialogue();
+                        return;
+                    }
+                }
+
+                AdvanceDialogueTypewriter(active, dt);
                 return;
             }
 
