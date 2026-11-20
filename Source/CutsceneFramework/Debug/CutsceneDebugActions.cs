@@ -15,6 +15,15 @@ namespace CutsceneFramework
     {
         private const string DebugCategory = "Cutscene Framework";
 
+        [DebugAction(DebugCategory, "Play Sound: Deep Impact", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap)]
+        public static void PlayDeepImpact()
+        {
+            if (!CutsceneSounds.PlayOneShot(CutsceneSounds.DeepImpact))
+            {
+                Log.Warning($"[CutsceneFramework] Could not find SoundDef '{CutsceneSounds.DeepImpact}'.");
+            }
+        }
+
         [DebugAction(DebugCategory, "Play Sound: Low Boom", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap)]
         public static void PlayLowBoom()
         {

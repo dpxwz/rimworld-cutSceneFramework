@@ -239,6 +239,7 @@ CutsceneBuilder.Create("ParallelDialogue")
 
 | 音效 | XML `SoundDef` | C# |
 | --- | --- | --- |
+| 电影级深沉重击（低音鼓 + 远处撞击回响，约 3.2 秒） | `CF_DeepImpact` | `CutsceneSounds.DeepImpact` |
 | 低沉的「轰」声，约 1.7 秒 | `CF_LowBoom` | `CutsceneSounds.LowBoom` |
 | 打字机短音 | `CF_TypewriterTick` | `CutsceneSounds.TypewriterTick` |
 

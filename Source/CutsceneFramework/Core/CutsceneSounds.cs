@@ -6,6 +6,7 @@ namespace CutsceneFramework
     /// <summary>内置过场音效的 SoundDef 名称和即时播放接口。</summary>
     public static class CutsceneSounds
     {
+        public const string DeepImpact = "CF_DeepImpact";
         public const string LowBoom = "CF_LowBoom";
         public const string TypewriterTick = "CF_TypewriterTick";
 

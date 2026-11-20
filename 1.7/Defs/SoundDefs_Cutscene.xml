@@ -14,4 +14,19 @@
       </li>
     </subSounds>
   </SoundDef>
+
+  <SoundDef>
+    <defName>CF_DeepImpact</defName>
+    <subSounds>
+      <li>
+        <onCamera>true</onCamera>
+        <grains>
+          <li Class="AudioGrain_Clip">
+            <clipPath>CutsceneFramework/DeepImpact</clipPath>
+          </li>
+        </grains>
+        <volumeRange>70</volumeRange>
+      </li>
+    </subSounds>
+  </SoundDef>
 </Defs>
