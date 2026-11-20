@@ -31,6 +31,16 @@ namespace CutsceneFramework
             }
         }
 
+        [DebugAction(DebugCategory, "Play XML Demo: Independent Dialogue Timeline", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 97)]
+        public static void PlayIndependentDialogueDemo()
+        {
+            Map map = Find.CurrentMap;
+            if (map != null)
+            {
+                CutsceneManager.Play("CF_Demo_IndependentDialogue", BuildSampleContextFromCurrentMap(map));
+            }
+        }
+
         [DebugAction(DebugCategory, "Play XML Demo: Cinematic Spline + Subtitles + RPG", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 100)]
         public static void PlayXmlShowcaseDemo()
         {

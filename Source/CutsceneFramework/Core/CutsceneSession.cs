@@ -61,6 +61,9 @@ namespace CutsceneFramework
         public float TotalDuration { get; }
         public bool IsFinished { get; private set; }
 
+        private readonly bool independentDialogueTimeline;
+        private readonly float presentationEndTime;
+        private readonly float dialogueEndTime;
         private readonly CameraTrackEvaluator cameraEvaluator;
         private readonly List<SubtitleRuntimeState> subtitleStates = new List<SubtitleRuntimeState>();
         private readonly List<DialogueRuntimeState> dialogueStates = new List<DialogueRuntimeState>();
@@ -69,6 +72,7 @@ namespace CutsceneFramework
         private DialogueRuntimeState currentInteractiveDialogue;
         private DialogueRuntimeState clickableDialogue;
         private Rect clickableDialogueRect;
+        private float dialogueTime;
         private float activeShakeMagnitude;
         private float activeShakeRemaining;
         private float nextTypewriterTickTime;
@@ -95,6 +99,7 @@ namespace CutsceneFramework
             Context = context ?? new CutsceneContext();
             TargetMap = targetMap;
             IsDialogueOverlay = def.playbackMode == CutscenePlaybackMode.DialogueOverlay;
+            independentDialogueTimeline = def.independentDialogueTimeline;
             InitialMap = initialMap;
             InitialCameraRootPos = initialCamPos;
             InitialCameraRootSize = initialCamSize;
@@ -111,7 +116,14 @@ namespace CutsceneFramework
                     def.blackouts);
             }
 
-            TotalDuration = def.ComputeAutoDuration(cameraEvaluator?.TrackEndTime ?? 0f);
+            float cameraTrackEndTime = cameraEvaluator?.TrackEndTime ?? 0f;
+            TotalDuration = def.ComputeAutoDuration(cameraTrackEndTime);
+            presentationEndTime = independentDialogueTimeline && def.totalDuration <= 0f
+                ? Mathf.Max(0.1f, def.ComputePresentationDuration(cameraTrackEndTime))
+                : TotalDuration;
+            dialogueEndTime = independentDialogueTimeline
+                ? Mathf.Min(TotalDuration, def.ComputeDialogueDuration())
+                : TotalDuration;
             PrepareSubtitles();
             PrepareDialogues();
         }
@@ -147,7 +159,7 @@ namespace CutsceneFramework
             for (int i = 0; i < Def.dialogues.Count; i++)
             {
                 CutsceneDialogue dlg = Def.dialogues[i];
-                if (dlg == null)
+                if (dlg == null || (independentDialogueTimeline && dlg.startTime > TotalDuration))
                 {
                     continue;
                 }
@@ -202,20 +214,23 @@ namespace CutsceneFramework
             // 检查并驱动当前交互式 RPG 对话框
             RefreshInteractiveDialogueGate(dt, unscaledDeltaTime);
 
-            bool advanceTimeline = !IsWaitingForInput;
+            bool advanceDialogue = !IsWaitingForInput;
             DialogueRuntimeState hitGate = null;
-            if (advanceTimeline)
+            if (advanceDialogue)
             {
-                CurrentTime = ClampToNextDialogueGate(CurrentTime, CurrentTime + dt, out hitGate);
+                dialogueTime = ClampToNextDialogueGate(dialogueTime, dialogueTime + dt, out hitGate);
             }
 
+            CurrentTime = independentDialogueTimeline
+                ? Mathf.Min(presentationEndTime, CurrentTime + dt)
+                : dialogueTime;
             ProcessEventsUpTo(CurrentTime);
             if (IsFinished)
             {
                 return true;
             }
 
-            if (advanceTimeline)
+            if (advanceDialogue)
             {
                 if (hitGate != null)
                 {
@@ -223,13 +238,14 @@ namespace CutsceneFramework
                 }
 
                 UpdateTimedDialogues(dt);
-
-                if (!IsWaitingForInput && CurrentTime >= TotalDuration && !HasPendingUndismissedInteractiveDialogues())
-                {
-                    IsFinished = true;
-                }
             }
-            if (!IsFinished)
+
+            if (!IsWaitingForInput && CurrentTime >= presentationEndTime && dialogueTime >= dialogueEndTime
+                && !HasPendingUndismissedInteractiveDialogues())
+            {
+                IsFinished = true;
+            }
+            else
             {
                 UpdateDialogueSounds();
                 UpdateActiveSubtitles(playSound: true);
@@ -300,7 +316,7 @@ namespace CutsceneFramework
             currentInteractiveDialogue.Dismissed = true;
             currentInteractiveDialogue = null;
             // 若同一时间点紧接着下一条交互式对话，立即无缝激活下一条，避免一帧闪烁
-            DialogueRuntimeState immediateNext = FindImmediateInteractiveDialogueAt(CurrentTime);
+            DialogueRuntimeState immediateNext = FindImmediateInteractiveDialogueAt(dialogueTime);
             if (immediateNext != null)
             {
                 ActivateDialogue(immediateNext);
@@ -321,7 +337,7 @@ namespace CutsceneFramework
             if (!IsDialogueOverlay)
             {
                 CutsceneOverlayRenderer.DrawScreenFade(EvaluateCurtainColor(CurrentTime, coverOverlays: false));
-                float timeRemaining = Mathf.Max(0f, TotalDuration - CurrentTime);
+                float timeRemaining = Mathf.Max(presentationEndTime - CurrentTime, dialogueEndTime - dialogueTime);
                 letterboxH = CutsceneOverlayRenderer.DrawLetterbox(Def, RealElapsedTime, timeRemaining, IsWaitingForInput);
             }
 
@@ -356,7 +372,7 @@ namespace CutsceneFramework
                 return;
             }
 
-            // 检查在 CurrentTime 处是否已有开始显示但尚未到达闸门暂停点的交互对话（如 walk-and-talk duration > 0）
+            // 更新已经开始显示但尚未到达暂停点的交互对话。
             for (int i = 0; i < dialogueStates.Count; i++)
             {
                 DialogueRuntimeState st = dialogueStates[i];
@@ -364,13 +380,13 @@ namespace CutsceneFramework
                 {
                     continue;
                 }
-                if (CurrentTime >= st.Def.startTime)
+                if (dialogueTime >= st.Def.startTime)
                 {
                     st.Started = true;
                     AdvanceDialogueTypewriter(st, dt);
 
-                    float gateTime = st.Def.startTime + Mathf.Max(0f, st.Def.duration);
-                    if (CurrentTime >= gateTime - 0.0001f)
+                    float gateTime = st.Def.EndTime;
+                    if (dialogueTime >= gateTime - 0.0001f)
                     {
                         currentInteractiveDialogue = st;
                         return;
@@ -392,7 +408,7 @@ namespace CutsceneFramework
                     continue;
                 }
 
-                float gateTime = st.Def.startTime + Mathf.Max(0f, st.Def.duration);
+                float gateTime = st.Def.EndTime;
                 if (gateTime < fromTime - 0.0001f)
                 {
                     continue;
@@ -421,7 +437,7 @@ namespace CutsceneFramework
                 {
                     continue;
                 }
-                float gateTime = st.Def.startTime + Mathf.Max(0f, st.Def.duration);
+                float gateTime = st.Def.EndTime;
                 if (gateTime <= time + 0.0005f && gateTime < candidateGate - 0.0001f)
                 {
                     candidateGate = gateTime;
@@ -460,13 +476,13 @@ namespace CutsceneFramework
                     continue;
                 }
 
-                float end = st.Def.startTime + st.Def.EffectiveAutoDuration;
-                if (CurrentTime >= st.Def.startTime && CurrentTime <= end)
+                float end = GetTimedDialogueEndTime(st.Def);
+                if (dialogueTime >= st.Def.startTime && dialogueTime <= end)
                 {
                     st.Started = true;
                     AdvanceDialogueTypewriter(st, dt);
                 }
-                else if (CurrentTime > end)
+                else if (dialogueTime > end)
                 {
                     st.Dismissed = true;
                 }
@@ -597,13 +613,14 @@ namespace CutsceneFramework
         private Color EvaluateCurtainColor(float time, bool coverOverlays)
         {
             Color composited = Color.clear;
+            bool presentationEnded = independentDialogueTimeline && time >= presentationEndTime;
 
             if (Def.blackouts != null)
             {
                 for (int i = 0; i < Def.blackouts.Count; i++)
                 {
                     CutsceneBlackout bo = Def.blackouts[i];
-                    if (bo == null || bo.coverOverlays != coverOverlays)
+                    if (bo == null || bo.coverOverlays != coverOverlays || (presentationEnded && !bo.stayUntilEnd))
                     {
                         continue;
                     }
@@ -615,7 +632,7 @@ namespace CutsceneFramework
                 }
             }
 
-            if (Def.screenFades != null)
+            if (!presentationEnded && Def.screenFades != null)
             {
                 for (int i = 0; i < Def.screenFades.Count; i++)
                 {
@@ -672,11 +689,12 @@ namespace CutsceneFramework
 
         private void UpdateActiveSubtitles(bool playSound)
         {
+            bool presentationEnded = independentDialogueTimeline && CurrentTime >= presentationEndTime;
             foreach (SubtitleRuntimeState st in subtitleStates)
             {
                 CutsceneSubtitle sub = st.Def;
                 float end = sub.startTime + Mathf.Max(0f, sub.duration);
-                if (CurrentTime < sub.startTime || CurrentTime > end || string.IsNullOrEmpty(sub.text))
+                if (presentationEnded || CurrentTime < sub.startTime || CurrentTime > end || string.IsNullOrEmpty(sub.text))
                 {
                     st.Alpha = 0f;
                     continue;
@@ -798,10 +816,15 @@ namespace CutsceneFramework
 
         private float GetTimedDialogueAlpha(CutsceneDialogue dialogue)
         {
-            float end = dialogue.startTime + dialogue.EffectiveAutoDuration;
-            float inAlpha = Mathf.Clamp01((CurrentTime - dialogue.startTime) / 0.18f);
-            float outAlpha = Mathf.Clamp01((end - CurrentTime) / 0.22f);
+            float end = GetTimedDialogueEndTime(dialogue);
+            float inAlpha = Mathf.Clamp01((dialogueTime - dialogue.startTime) / 0.18f);
+            float outAlpha = Mathf.Clamp01((end - dialogueTime) / 0.22f);
             return Mathf.Min(inAlpha, outAlpha);
+        }
+
+        private float GetTimedDialogueEndTime(CutsceneDialogue dialogue)
+        {
+            return independentDialogueTimeline ? Mathf.Min(dialogue.EndTime, dialogueEndTime) : dialogue.EndTime;
         }
 
         private DialogueRuntimeState GetActiveInteractiveDialogue()
@@ -813,7 +836,7 @@ namespace CutsceneFramework
             // 检查已到达 startTime 但尚未暂停时间轴的交互式对话。
             foreach (DialogueRuntimeState st in dialogueStates)
             {
-                if (st.Def.waitForInput && !st.Dismissed && st.Started && CurrentTime >= st.Def.startTime)
+                if (st.Def.waitForInput && !st.Dismissed && st.Started && dialogueTime >= st.Def.startTime)
                 {
                     return st;
                 }

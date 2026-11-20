@@ -346,4 +346,41 @@
     </dialogues>
   </CutsceneFramework.CutsceneDef>
 
+  <CutsceneFramework.CutsceneDef>
+    <defName>CF_Demo_IndependentDialogue</defName>
+    <label>独立 RPG 对话时间轴演示</label>
+    <independentDialogueTimeline>true</independentDialogueTimeline>
+    <cameraTrack>
+      <li>
+        <duration>6</duration>
+        <to>
+          <normalizedPos>(0.73, 0.66)</normalizedPos>
+        </to>
+        <zoom>1.65</zoom>
+        <easing>Linear</easing>
+      </li>
+    </cameraTrack>
+    <subtitles>
+      <li>
+        <startTime>2</startTime>
+        <duration>3</duration>
+        <text>字幕按自己的时间出现，并在第 5 秒淡出。</text>
+        <anchor>TopCenter</anchor>
+      </li>
+    </subtitles>
+    <dialogues>
+      <li>
+        <startTime>0.5</startTime>
+        <speakerKey>hero</speakerKey>
+        <text>先等几秒。镜头会继续移动，稍后上方的字幕也会自动出现。准备好后再点击继续。</text>
+      </li>
+      <li>
+        <startTime>0.5</startTime>
+        <speakerKey>hero</speakerKey>
+        <text>第二句一直等到你推进第一句才出现。两条时间轴都播完后，演出就会结束。</text>
+        <autoAdvanceTimeout>3</autoAdvanceTimeout>
+      </li>
+    </dialogues>
+  </CutsceneFramework.CutsceneDef>
+
 </Defs>

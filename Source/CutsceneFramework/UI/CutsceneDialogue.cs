@@ -10,14 +10,14 @@ namespace CutsceneFramework
     /// </summary>
     public class CutsceneDialogue
     {
-        /// <summary>在时间轴上触发的秒数。</summary>
+        /// <summary>在对话时间轴上触发的秒数。</summary>
         public float startTime = 0f;
 
         /// <summary>
         /// 持续秒数：
         /// - 当 waitForInput=false 时，表示文本框自动显示的秒数（默认若 <=0 则按 3.5 秒计）。
-        /// - 当 waitForInput=true 时，默认 0 表示到达 startTime 立即暂停时间轴等待玩家点击/空格推进；
-        ///   若 > 0，则允许时间轴与镜头在 [startTime, startTime + duration] 期间继续运动（边走镜头边说话），到点后再暂停等待点击。
+        /// - 当 waitForInput=true 时，对话在 startTime 开始显示，在 startTime + duration 等待玩家推进。
+        ///   默认暂停整场时间轴，启用 independentDialogueTimeline 时仅暂停对话时间轴。
         /// </summary>
         public float duration = 0f;
 
@@ -101,5 +101,7 @@ namespace CutsceneFramework
         public Color textColor = new Color(0.95f, 0.96f, 0.98f, 1f);
 
         public float EffectiveAutoDuration => duration > 0f ? duration : 3.5f;
+
+        internal float EndTime => startTime + (waitForInput ? Mathf.Max(0f, duration) : EffectiveAutoDuration);
     }
 }

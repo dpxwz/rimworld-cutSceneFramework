@@ -17,6 +17,9 @@ namespace CutsceneFramework
         /// <summary>仅对话叠层开始时的倍速策略，默认读取 Mod 设置。</summary>
         public DialogueOverlaySpeed dialogueOverlaySpeed = DialogueOverlaySpeed.UseModSetting;
 
+        /// <summary>RPG 对话等待推进时，仅暂停对话时间轴，镜头、字幕、转场和事件继续播放。</summary>
+        public bool independentDialogueTimeline = false;
+
         /// <summary>本场演出的包内字体 Def 名或系统字体名称，留空时使用随框架提供的思源黑体。</summary>
         [NoTranslate]
         public string font;
@@ -136,6 +139,11 @@ namespace CutsceneFramework
                 return totalDuration;
             }
 
+            return Mathf.Max(0.1f, Mathf.Max(ComputePresentationDuration(cameraTrackEndTime), ComputeDialogueDuration()));
+        }
+
+        internal float ComputePresentationDuration(float cameraTrackEndTime)
+        {
             bool cinematic = playbackMode != CutscenePlaybackMode.DialogueOverlay;
             float maxTime = cinematic ? cameraTrackEndTime : 0f;
 
@@ -159,21 +167,6 @@ namespace CutsceneFramework
                     if (sub != null)
                     {
                         maxTime = Mathf.Max(maxTime, sub.startTime + Mathf.Max(0f, sub.duration));
-                    }
-                }
-            }
-
-            if (dialogues != null)
-            {
-                for (int i = 0; i < dialogues.Count; i++)
-                {
-                    CutsceneDialogue dlg = dialogues[i];
-                    if (dlg != null)
-                    {
-                        float end = dlg.waitForInput
-                            ? dlg.startTime + Mathf.Max(0f, dlg.duration)
-                            : dlg.startTime + dlg.EffectiveAutoDuration;
-                        maxTime = Mathf.Max(maxTime, end);
                     }
                 }
             }
@@ -203,7 +196,23 @@ namespace CutsceneFramework
                 }
             }
 
-            return Mathf.Max(0.1f, maxTime);
+            return maxTime;
+        }
+
+        internal float ComputeDialogueDuration()
+        {
+            float maxTime = 0f;
+            if (dialogues != null)
+            {
+                foreach (CutsceneDialogue dialogue in dialogues)
+                {
+                    if (dialogue != null)
+                    {
+                        maxTime = Mathf.Max(maxTime, dialogue.EndTime);
+                    }
+                }
+            }
+            return maxTime;
         }
     }
 }

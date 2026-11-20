@@ -19,7 +19,7 @@
 4. **任意位置 RPG 式文本框（`CutsceneDialogue`）**：
    - 精致双层边框底板、可选发言人名牌（Nameplate）、**殖民者 `Pawn` 实时渲染肖像或自定义贴图立绘**（支持左侧/右侧/隐藏）。
    - **富文本安全打字机效果**：支持 `<b>`、`<i>`、`<color=#FFD966>` 等富文本标签，逐字显现绝不露出半截标签。
-   - **可选交互暂停推进（`waitForInput`）**：到达指定时刻暂停时间轴，可手动推进或通过 `autoAdvanceTimeout` 超时自动推进。
+   - **可选交互暂停推进（`waitForInput`）**：到达指定时刻暂停时间轴，可手动推进或通过 `autoAdvanceTimeout` 超时自动推进。启用 `independentDialogueTimeline` 后，等待期间镜头和字幕继续播放。
 5. **一键 ESC 即刻退出**：过场期间按下 `ESC` 立即退出过场动画并按配置恢复触发前的游戏倍速与镜头状态，同时拦截按键防止误弹出原版主菜单。
 6. **黑屏、渐变黑屏与黑屏期间跨场移镜（`CutsceneBlackout`）**：
    - 支持**瞬间硬切黑屏**（`fadeIn = 0`）、**平滑渐变黑屏**（`fadeIn > 0` -> `holdDuration` -> `fadeOut > 0`）以及**闭幕保持黑屏**（`stayUntilEnd = true`）。
@@ -36,6 +36,7 @@
    - **`Play XML Demo: Cinematic Spline + Subtitles + RPG`**：演示纯 XML 定义的 Catmull-Rom 曲线运镜、多位置无背景电影字幕与交互式 RPG 对话框。
    - **`Play XML Demo: Bundled Font`** 用 Mod 自带的思源黑体显示中英文字幕、对话和名牌，并对比常规与加粗字幕。
    - **`Play XML Demo: Dialogue Overlay`** 会用同一句打字机字幕对比左对齐、居中和右对齐，再显示两句 RPG 对话。第一句可点击推进，全文显示 5 秒后也会自动进入第二句。逐字显现时可听到打字机音效，播放时仍可移动镜头、操作游戏 UI 和切换倍速。
+   - **`Play XML Demo: Independent Dialogue Timeline`** 在第一句等待点击时继续运镜，第 2 秒显示上方字幕，第 5 秒淡出。镜头到达终点后仍可继续推进对话。
    - **`Play Demo: Blackout & Gradient Camera Transition`**：专门演示渐变黑屏 + 全黑无痕跨区切镜、黑屏期间镜头边移动边渐亮、瞬间黑屏 + 黑屏上弹出交互 RPG 对话框。
    - **`Play XML Demo: Blackout Camera Shift`**：演示纯 XML `<blackouts>` 配置渐变黑屏换镜与闭幕黑屏。
    - **`Play C# Builder Demo: Dynamic Colonist Spotlight`**：演示 C# 流式 API 动态抓取当前地图殖民者、2.4x 特写推进、实时角色头像对话、暂停态震屏与多位置对话框。
@@ -78,7 +79,7 @@ C# 构建器可以调用 `.AsDialogueOverlay()`，并照常用 `.AddSubtitle(...
 
 - `dialogueOverlaySpeed` 默认使用 `UseModSetting`。玩家可在 Mod 设置中选 `KeepCurrent`（默认，保持当前速度）、`Normal`（一倍速）或 `Pause`（暂停）。XML 可直接填写这三个值覆盖 Mod 设置，C# 可将对应的 `DialogueOverlaySpeed` 值传给 `AsDialogueOverlay`。
 - 倍速选项在开始时应用一次，玩家可随时改速或解除暂停。默认在结束时恢复叠层自动改过且播放期间未再改变的速度，可通过 `restoreTimeSpeedOnEnd` 关闭恢复。字幕和打字机按真实时间播放。
-- 按 `ESC` 关闭叠层。`waitForInput` 暂停叠层时间轴，点击对话框可补全打字机或推进台词。字幕与对话可使用屏幕锚点，世界目标在对应地图可见时投影。
+- 按 `ESC` 关闭叠层。点击对话框可补全打字机或推进台词。字幕与对话可使用屏幕锚点，世界目标在对应地图可见时投影。
 - 叠层支持事件回调和音效。运镜、震屏、黑屏、屏幕渐变和宽银幕黑边仅用于电影式过场。`CutsceneManager.IsPlaying` 可查询任一模式的播放状态，`IsCinematicPlaying` 可查询电影式过场是否正在接管游戏。
 
 ### 方式一：XML `CutsceneDef` 定义
@@ -212,9 +213,24 @@ CutsceneBuilder.Create("MyRuntimeCutscene")
 
 ### RPG 对话推进
 
-- `waitForInput=true`（默认）时，对话从 `startTime` 开始显示，时间轴在 `startTime + duration` 暂停，`duration` 默认为 0。点击可补全打字机或推进台词，电影式过场也支持空格和回车，仅对话叠层需点击框内。
+- `waitForInput=true`（默认）时，对话从 `startTime` 开始显示，在 `startTime + duration` 等待推进，`duration` 默认为 0。点击可补全打字机或推进台词，电影式过场也支持空格和回车，仅对话叠层需点击框内。
 - `autoAdvanceTimeout` 大于 0 时，交互对话在时间轴暂停且全文显示后按真实秒数计时，到期自动进入下一句或恢复时间轴。手动补全全文后也会开始计时，玩家仍可提前推进。默认值为 0，仅等待玩家输入。XML 填写 `<autoAdvanceTimeout>5</autoAdvanceTimeout>`，C# 可用 `.AddDialogue(2f, "补给已经抵达。", autoAdvanceTimeout: 5f)`。
 - `waitForInput=false` 时，文本框随时间轴显示 `duration` 秒，`duration` 未设置或小于等于 0 时按 3.5 秒计。此模式的时间轴持续推进。
+
+### 运镜、字幕与独立对话时间轴
+
+镜头、字幕和 RPG 对话各自通过 `startTime` 排程。只要显示时段与运镜重叠，就能同时播放。默认情况下，交互式 RPG 对话等待推进时会暂停整场时间轴。
+
+在 XML 的 `CutsceneDef` 中设置 `<independentDialogueTimeline>true</independentDialogueTimeline>`，或在 C# 中调用 `.WithIndependentDialogueTimeline()`，即可让等待期间的镜头、字幕、转场和事件继续播放。后续 RPG 对话按对话时间轴排程，玩家推进或超时后，该时间轴从暂停处继续。镜头先播完时会停在终点，整场演出等两条时间轴都完成后才结束。
+
+```csharp
+CutsceneBuilder.Create("ParallelDialogue")
+    .WithIndependentDialogueTimeline()
+    .MoveToTarget("hero", duration: 6f, zoom: 1.6f)
+    .AddSubtitle(2f, 3f, "西侧哨站", anchor: CutsceneScreenAnchor.TopCenter)
+    .AddDialogue(0.5f, "等你准备好，我们再继续。", speakerKey: "hero")
+    .Play(ctx);
+```
 
 ### 字幕和对话的打字机效果
 

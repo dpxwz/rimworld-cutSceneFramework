@@ -48,6 +48,13 @@ namespace CutsceneFramework
             return this;
         }
 
+        /// <summary>RPG 对话等待推进时，让镜头、字幕、转场和事件继续播放。</summary>
+        public CutsceneBuilder WithIndependentDialogueTimeline(bool enabled = true)
+        {
+            def.independentDialogueTimeline = enabled;
+            return this;
+        }
+
         public CutsceneBuilder PauseGame(bool pause = true)
         {
             def.pauseGame = pause;
