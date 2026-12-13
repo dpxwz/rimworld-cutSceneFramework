@@ -141,6 +141,37 @@ namespace CutsceneFramework
             }
         }
 
+        // Camera+ 会把 RootSize 当作缩放输入再次映射。过场直接设置正交相机，
+        // 因此地形区块和动态物体的裁剪必须使用最终投影尺寸及震屏后的位置。
+        [HarmonyPatch(typeof(CameraDriver), nameof(CameraDriver.CurrentViewRect), MethodType.Getter)]
+        public static class CinematicViewRect
+        {
+            public static bool Prefix(CameraDriver __instance, ref CellRect __result,
+                ref int ___lastViewRectGetFrame, ref CellRect ___lastViewRect)
+            {
+                if (!CutsceneManager.IsCinematicPlaying || __instance != Find.CameraDriver)
+                    return true;
+
+                // CameraDriverBridge 在同帧切镜时将此缓存标为失效。
+                if (___lastViewRectGetFrame != Time.frameCount)
+                {
+                    Camera camera = __instance.MyCamera;
+                    if (camera == null || UI.screenHeight <= 0) return true;
+                    Vector3 center = camera.transform.position;
+                    float halfHeight = camera.orthographicSize;
+                    float halfWidth = halfHeight * UI.screenWidth / UI.screenHeight;
+                    ___lastViewRect = CellRect.FromLimits(
+                        Mathf.FloorToInt(center.x - halfWidth - 1f),
+                        Mathf.FloorToInt(center.z - halfHeight - 1f),
+                        Mathf.CeilToInt(center.x + halfWidth),
+                        Mathf.CeilToInt(center.z + halfHeight));
+                    ___lastViewRectGetFrame = Time.frameCount;
+                }
+                __result = ___lastViewRect;
+                return false;
+            }
+        }
+
         /// <summary>
         /// 5. 接管每帧相机更新，以真实帧时间（RealTime.realDeltaTime）平滑推进轨迹移动与放大缩小。
         /// </summary>
