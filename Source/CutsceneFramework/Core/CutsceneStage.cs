@@ -95,14 +95,32 @@ namespace CutsceneFramework
             public bool drafted;
             public Vector3 position, origin, destination;
             public float start, duration;
+            private float accelerationTime, brakingTime;
 
             public void Sample(float time)
             {
-                if (duration > 0f)
-                    position = Vector3.Lerp(origin, destination, (time - start) / duration);
+                if (duration <= 0f) return;
+                if (time >= start + duration)
+                {
+                    position = destination;
+                    return;
+                }
+
+                // 对梯形速度曲线积分。按总面积归一化，保证短段和跨帧采样也准时到达。
+                float elapsed = Mathf.Max(0f, time - start);
+                float remaining = duration - elapsed;
+                float area = duration - 0.5f * (accelerationTime + brakingTime);
+                float distance;
+                if (elapsed < accelerationTime)
+                    distance = 0.5f * elapsed * elapsed / accelerationTime;
+                else if (remaining < brakingTime && brakingTime > 0f)
+                    distance = area - 0.5f * remaining * remaining / brakingTime;
+                else
+                    distance = elapsed - 0.5f * accelerationTime;
+                position = Vector3.Lerp(origin, destination, distance / area);
             }
 
-            public void Apply(ActorCue cue)
+            public void Apply(ActorCue cue, bool continues)
             {
                 switch (cue.action)
                 {
@@ -115,6 +133,11 @@ namespace CutsceneFramework
                             pawn.Rotation = Mathf.Abs(delta.x) > Mathf.Abs(delta.z)
                                 ? (delta.x > 0 ? Rot4.East : Rot4.West)
                                 : (delta.z > 0 ? Rot4.North : Rot4.South);
+                        // 原版 PawnTweener 常速下约 0.18 秒的响应时间，对应线性加速段的一半。
+                        float ramp = Mathf.Min(0.36f, cue.duration * 0.5f);
+                        bool moving = duration > 0f && cue.time <= start + duration + 0.0001f && origin != destination;
+                        accelerationTime = moving ? 0f : ramp;
+                        brakingTime = continues ? 0f : ramp;
                         start = cue.time;
                         duration = cue.duration;
                         if (duration == 0) position = destination;
@@ -130,6 +153,7 @@ namespace CutsceneFramework
         private readonly Map source;
         private readonly Dictionary<string, Performer> cast = new(StringComparer.OrdinalIgnoreCase);
         private ActorCue[] cues;
+        private bool[] continuesMovement;
         private int next;
         public Map Map { get; private set; }
 
@@ -150,6 +174,18 @@ namespace CutsceneFramework
                     c.time < 0 || c.duration < 0 || (c.action == ActorAction.MoveTo && !scene.Contains(c.destination)))
                     throw new ArgumentException("Invalid actor cue, unknown actor or destination outside stage.");
             cues = def.actorTrack.OrderBy(c => c.time).ToArray();
+            // 只看同一演员的下一段移动，忽略中间的转向、外观变化和其他演员。
+            continuesMovement = new bool[cues.Length];
+            var nextMove = new Dictionary<string, ActorCue>(StringComparer.OrdinalIgnoreCase);
+            for (int i = cues.Length - 1; i >= 0; i--)
+            {
+                ActorCue cue = cues[i];
+                if (cue.action != ActorAction.MoveTo) continue;
+                continuesMovement[i] = nextMove.TryGetValue(cue.actor, out var following)
+                    && following.duration > 0f && following.time <= cue.time + cue.duration + 0.0001f
+                    && following.destination != cue.destination;
+                nextMove[cue.actor] = cue;
+            }
 
             if (!source.Tile.Valid || game.Maps.Count >= 127)
                 throw new InvalidOperationException("Stage needs a valid world tile and an available map slot.");
@@ -189,8 +225,9 @@ namespace CutsceneFramework
         {
             while (next < cues.Length && cues[next].time <= time)
             {
-                var cue = cues[next++];
-                cast[cue.actor].Apply(cue);
+                var cue = cues[next];
+                cast[cue.actor].Apply(cue, continuesMovement[next]);
+                next++;
             }
             foreach (var (id, p) in cast)
             {

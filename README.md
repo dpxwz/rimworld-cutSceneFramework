@@ -36,7 +36,7 @@
 
 1. 新建 `CutsceneFramework.CutsceneMapDef`，填入 `width`、`height`（各 32～400）及基础地形 `ground`。`layout` 按顺序铺设矩形，每项从 `cell` 的 (x,0,z) 向东、北延伸，默认宽高均为 1。`terrain` 用 TerrainDef，`prop` 用建筑 ThingDef，按需指定材料 `stuff` 和朝向 `rotation`。每格放置一次建筑，多格建筑请单独放置，留足空间。
 2. 在电影模式的 `CutsceneDef` 里用 `scene` 引用地图 defName。`actors` 每项指定唯一 `id`、PawnKindDef `kind`、起点 `cell`，可选显示名 `name`、生成种子 `seed`、性别 `gender`、朝向 `rotation`、外观装备 `equipment`、材料 `stuff` 和初始征召外观 `drafted`。不同角色建议使用不同种子。外观由当前游戏的角色生成器决定。
-3. `actorTrack` 的 `time` 为绝对秒数，`actor` 引用 id。`MoveTo` 按 `duration` 秒直线移到 `destination` 并自动转向，时长 0 为瞬移。下一段移动从该时刻的实际位置开始。需要绕开墙壁时请编排多个途经点。`Face` 用 `rotation` 指定 North、East、South、West。`Draft` 和 `Undraft` 只切换装备显示，演员没有 AI、碰撞或工作任务。
+3. `actorTrack` 的 `time` 为绝对秒数，`actor` 引用 id。`MoveTo` 按 `duration` 秒直线移到 `destination` 并自动转向，时长 0 为瞬移。默认起步加速、到达前减速，两段各占最多 0.36 秒，短距离动作各不超过总时长的一半。连续的移动会直接经过途经点，需要停步时请在两次移动之间留出时间。下一段移动从该时刻的实际位置开始。需要绕开墙壁时请编排多个途经点。`Face` 用 `rotation` 指定 North、East、South、West。`Draft` 和 `Undraft` 只切换装备显示，演员没有 AI、碰撞或工作任务。
 4. 镜头的 `to.targetKey`、头顶字幕的 `worldTarget.targetKey` 及对话的 `speakerKey` 可直接使用演员 id。头顶字幕用 `pixelOffset` 微调，顶部和底部字幕用 `anchor` 的 TopCenter、BottomCenter。用 `typewriterCharsPerSec` 设置逐字速度。
 
 每次播放会创建独立临时地图，暂停模拟，使用会话专属的上下文副本。正常结束、跳过、替换演出或保存前会清理舞台并恢复原地图、镜头和速度。场景布局由 XML 定义，不读取殖民地存档。建议第一帧用时长 0 的镜头定位到舞台。
