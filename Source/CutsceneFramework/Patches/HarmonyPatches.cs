@@ -11,6 +11,44 @@ namespace CutsceneFramework
     /// </summary>
     internal static class HarmonyPatches
     {
+        [HarmonyPatch(typeof(DynamicDrawManager), nameof(DynamicDrawManager.DrawDynamicThings))]
+        public static class DrawActors
+        {
+            public static void Postfix(DynamicDrawManager __instance)
+            {
+                var stage = CutsceneManager.ActiveSession?.Stage;
+                if (stage?.Map?.dynamicDrawManager != __instance) return;
+                try { stage.Draw(); }
+                catch (System.Exception e)
+                {
+                    Log.Error($"[CutsceneFramework] Actor rendering failed: {e}");
+                    LongEventHandler.ExecuteWhenFinished(() =>
+                    {
+                        if (CutsceneManager.ActiveSession?.Stage == stage) CutsceneManager.Stop();
+                    });
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(MusicManagerPlay), nameof(MusicManagerPlay.CurSanitizedVolume), MethodType.Getter)]
+        public static class MuteGameMusic
+        {
+            public static void Postfix(ref float __result)
+            {
+                if (CutsceneManager.ActiveSession?.Music?.Override == true) __result = 0f;
+            }
+        }
+
+        [HarmonyPatch(typeof(Game), nameof(Game.ExposeData))]
+        public static class LeaveStageBeforeSaving
+        {
+            public static void Prefix()
+            {
+                if (Scribe.mode == LoadSaveMode.Saving && CutsceneManager.ActiveSession?.Stage != null)
+                    CutsceneManager.Stop();
+            }
+        }
+
         // Waylith 先向已聚焦的窗口派发按键，再调用 UIRootOnGUI。
         [HarmonyPatch(typeof(GUI), nameof(GUI.DispatchInputToWindows))]
         public static class Patch_GUI_DispatchInputToWindows

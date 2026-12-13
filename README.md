@@ -30,6 +30,33 @@
 
 ## 快速上手（开发模式内置演示）
 
+### 预制剧情地图与临时演员
+
+进入已加载的殖民地，在开发者菜单的 **Cutscene Framework** 分类中选择 **Play XML Demo: Station Stage**。也可调用 `CutsceneManager.Play("CF_Demo_Station")`。完整的 16 秒双人示例见 [CutsceneDefs_Stage.xml](1.7/Defs/CutsceneDefs_Stage.xml)。
+
+1. 新建 `CutsceneFramework.CutsceneMapDef`，填入 `width`、`height`（各 32～400）及基础地形 `ground`。`layout` 按顺序铺设矩形，每项从 `cell` 的 (x,0,z) 向东、北延伸，默认宽高均为 1。`terrain` 用 TerrainDef，`prop` 用建筑 ThingDef，按需指定材料 `stuff` 和朝向 `rotation`。每格放置一次建筑，多格建筑请单独放置，留足空间。
+2. 在电影模式的 `CutsceneDef` 里用 `scene` 引用地图 defName。`actors` 每项指定唯一 `id`、PawnKindDef `kind`、起点 `cell`，可选显示名 `name`、生成种子 `seed`、性别 `gender`、朝向 `rotation`、外观装备 `equipment`、材料 `stuff` 和初始征召外观 `drafted`。不同角色建议使用不同种子。外观由当前游戏的角色生成器决定。
+3. `actorTrack` 的 `time` 为绝对秒数，`actor` 引用 id。`MoveTo` 按 `duration` 秒直线移到 `destination` 并自动转向，时长 0 为瞬移。下一段移动从该时刻的实际位置开始。需要绕开墙壁时请编排多个途经点。`Face` 用 `rotation` 指定 North、East、South、West。`Draft` 和 `Undraft` 只切换装备显示，演员没有 AI、碰撞或工作任务。
+4. 镜头的 `to.targetKey`、头顶字幕的 `worldTarget.targetKey` 及对话的 `speakerKey` 可直接使用演员 id。头顶字幕用 `pixelOffset` 微调，顶部和底部字幕用 `anchor` 的 TopCenter、BottomCenter。用 `typewriterCharsPerSec` 设置逐字速度。
+
+每次播放会创建独立临时地图，暂停模拟，使用会话专属的上下文副本。正常结束、跳过、替换演出或保存前会清理舞台并恢复原地图、镜头和速度。场景布局由 XML 定义，不读取殖民地存档。建议第一帧用时长 0 的镜头定位到舞台。
+
+### 音乐与音效
+
+电影模式可单独使用 `musicTrack`。每项包含绝对秒数 `time`、操作 `action`、渐变秒数 `duration`（默认 0）。同一时刻按 XML 顺序执行。
+
+| action | 效果 |
+| --- | --- |
+| Play | 接管游戏音乐，立即移除旧演出曲目，按指定时长淡入 `song`（SongDef） |
+| CrossFade | 在指定时长内淡出旧曲并淡入新曲 |
+| Volume | 将当前曲目调至 `volume`（0～1，默认 1） |
+| Stop | 淡出并保持静音 |
+| Restore | 立即移除演出音乐，恢复游戏音乐控制 |
+
+Play 和 CrossFade 都支持 `volume` 与 `loop`。音量还受 SongDef 和玩家音乐设置影响。原版音乐在后台静音运行，退出时恢复当时的播放进度。演出等待输入时，音乐继续播放，渐变和切歌随演出时钟推进。音效沿用 `audioTrack` 的 `time` 和 `soundDefName`，可与音乐和打字声同时播放。自动时长只计算事件及渐变的终点，需要留出完整听歌时间时请指定 `totalDuration`。
+
+### 其他演示
+
 1. 在游戏 Mod 列表中启用 `Harmony` 与 `Cutscene Framework`（排在 Harmony 之后）。
 2. 进入任意殖民地存档，打开**开发者模式（Development Mode）**。
 3. 点击顶栏 **Open debug actions menu**，找到 **`Cutscene Framework`** 分类：

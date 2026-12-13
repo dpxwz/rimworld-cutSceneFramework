@@ -15,6 +15,9 @@ namespace CutsceneFramework
     {
         private const string DebugCategory = "Cutscene Framework";
 
+        [DebugAction(DebugCategory, "Play XML Demo: Station Stage", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 101)]
+        public static void PlayStageDemo() => CutsceneManager.Play("CF_Demo_Station");
+
         [DebugAction(DebugCategory, "Play Sound: Deep Impact", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap)]
         public static void PlayDeepImpact()
         {

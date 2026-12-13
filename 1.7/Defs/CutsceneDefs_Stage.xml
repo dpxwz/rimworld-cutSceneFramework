@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <MapGeneratorDef>
+    <defName>CF_StageGenerator</defName>
+    <genSteps />
+    <pocketMapProperties>
+      <biome>TemperateForest</biome>
+      <temperature>21</temperature>
+    </pocketMapProperties>
+    <ignoreAreaRevealedLetter>true</ignoreAreaRevealedLetter>
+  </MapGeneratorDef>
+
+  <CutsceneFramework.CutsceneMapDef>
+    <defName>CF_Station</defName>
+    <width>80</width>
+    <height>80</height>
+    <ground>Soil</ground>
+    <layout>
+      <li><cell>(0,0,39)</cell><width>80</width><height>3</height><terrain>PavedTile</terrain></li>
+      <li><cell>(34,0,36)</cell><width>14</width><height>9</height><terrain>FlagstoneSandstone</terrain></li>
+      <li><cell>(39,0,35)</cell><width>5</width><height>11</height><terrain>TileSandstone</terrain></li>
+      <li><cell>(33,0,44)</cell><width>7</width><prop>Wall</prop><stuff>BlocksSandstone</stuff></li>
+      <li><cell>(43,0,44)</cell><width>6</width><prop>Wall</prop><stuff>BlocksSandstone</stuff></li>
+      <li><cell>(33,0,42)</cell><height>2</height><prop>Wall</prop><stuff>BlocksSandstone</stuff></li>
+      <li><cell>(48,0,42)</cell><height>2</height><prop>Wall</prop><stuff>BlocksSandstone</stuff></li>
+      <li><cell>(34,0,36)</cell><width>5</width><prop>Fence</prop><stuff>WoodLog</stuff></li>
+      <li><cell>(44,0,36)</cell><width>4</width><prop>Fence</prop><stuff>WoodLog</stuff></li>
+    </layout>
+  </CutsceneFramework.CutsceneMapDef>
+
+  <CutsceneFramework.CutsceneDef>
+    <defName>CF_Demo_Station</defName>
+    <scene>CF_Station</scene>
+    <totalDuration>16</totalDuration>
+    <actors>
+      <li>
+        <id>visitor</id><name>阿澄</name><kind>Colonist</kind><seed>124</seed>
+        <cell>(30,0,40)</cell><rotation>East</rotation>
+      </li>
+      <li>
+        <id>keeper</id><name>守夜人</name><kind>Colonist</kind><seed>827</seed>
+        <cell>(42,0,40)</cell><rotation>North</rotation><equipment>Gun_Revolver</equipment>
+      </li>
+    </actors>
+    <actorTrack>
+      <li><time>0</time><actor>visitor</actor><action>MoveTo</action><destination>(39,0,40)</destination><duration>5</duration></li>
+      <li><time>2.5</time><actor>keeper</actor><action>Face</action><rotation>West</rotation></li>
+      <li><time>3</time><actor>keeper</actor><action>Draft</action></li>
+      <li><time>9</time><actor>keeper</actor><action>Undraft</action></li>
+      <li><time>11</time><actor>keeper</actor><action>MoveTo</action><destination>(42,0,43)</destination><duration>2</duration></li>
+      <li><time>11.5</time><actor>visitor</actor><action>MoveTo</action><destination>(41,0,40)</destination><duration>1</duration></li>
+      <li><time>12.5</time><actor>visitor</actor><action>MoveTo</action><destination>(41,0,45)</destination><duration>3</duration></li>
+    </actorTrack>
+    <cameraTrack>
+      <li><duration>0</duration><to><targetKey>visitor</targetKey></to><size>5</size></li>
+      <li><duration>5</duration><to><cell>(40,0,40)</cell></to><size>4</size></li>
+      <li><duration>6</duration><to><cell>(40,0,40)</cell></to><size>3</size></li>
+      <li><duration>5</duration><to><cell>(41,0,43)</cell></to><size>7</size></li>
+    </cameraTrack>
+    <subtitles>
+      <li><startTime>0</startTime><duration>2.5</duration><anchor>TopCenter</anchor><text>北站 · 第七日</text></li>
+      <li><startTime>3</startTime><duration>2</duration><worldTarget><targetKey>keeper</targetKey></worldTarget><maxWidth>0.32</maxWidth><pixelOffset>(0,-48)</pixelOffset><text>谁在那儿？</text><typewriterCharsPerSec>7</typewriterCharsPerSec></li>
+      <li><startTime>5.3</startTime><duration>3.4</duration><anchor>BottomCenter</anchor><text>是我，阿澄。末班车还没走吧？</text><typewriterCharsPerSec>8</typewriterCharsPerSec></li>
+      <li><startTime>9.2</startTime><duration>3.6</duration><worldTarget><targetKey>keeper</targetKey></worldTarget><maxWidth>0.35</maxWidth><pixelOffset>(0,-70)</pixelOffset><text>快进来，还赶得上。</text><typewriterCharsPerSec>7</typewriterCharsPerSec></li>
+    </subtitles>
+    <musicTrack>
+      <li><time>0</time><action>Play</action><song>Here_It_Comes</song><duration>1</duration><volume>0.7</volume><loop>true</loop></li>
+      <li><time>5</time><action>Volume</action><volume>0.28</volume><duration>0.5</duration></li>
+      <li><time>9</time><action>CrossFade</action><song>Noodle_Planetfall_a</song><duration>2</duration><volume>0.8</volume></li>
+      <li><time>14</time><action>Stop</action><duration>2</duration></li>
+    </musicTrack>
+    <audioTrack>
+      <li><time>3</time><soundDefName>CF_LowBoom</soundDefName></li>
+    </audioTrack>
+  </CutsceneFramework.CutsceneDef>
+</Defs>

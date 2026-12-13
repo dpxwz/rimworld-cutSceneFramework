@@ -80,8 +80,25 @@ namespace CutsceneFramework
         /// <summary>时间轴事件标记列表（震屏、音效、自定义 C# 回调）。</summary>
         public List<CutsceneEventMarker> events = new List<CutsceneEventMarker>();
 
+        public CutsceneMapDef scene;
+        public List<CutsceneActor> actors = new();
+        public List<ActorCue> actorTrack = new();
+        public List<MusicCue> musicTrack = new();
+
+        internal string StageError()
+        {
+            if (scene == null && (actors.Count > 0 || actorTrack.Count > 0))
+                return "actors and actorTrack require a scene.";
+            if (playbackMode == CutscenePlaybackMode.DialogueOverlay && (scene != null || musicTrack.Count > 0))
+                return "scene and musicTrack require cinematic playback.";
+            if (musicTrack.Exists(c => c?.Valid != true))
+                return "Invalid musicTrack time, duration, volume or song.";
+            return null;
+        }
+
         public override IEnumerable<string> ConfigErrors()
         {
+            if (StageError() is string error) yield return error;
             foreach (string err in base.ConfigErrors())
             {
                 yield return err;
@@ -174,6 +191,11 @@ namespace CutsceneFramework
         {
             bool cinematic = playbackMode != CutscenePlaybackMode.DialogueOverlay;
             float maxTime = cinematic ? cameraTrackEndTime : 0f;
+
+            foreach (var cue in actorTrack)
+                if (cue != null) maxTime = Mathf.Max(maxTime, cue.time + cue.duration);
+            foreach (var cue in musicTrack)
+                if (cue != null) maxTime = Mathf.Max(maxTime, cue.time + cue.duration);
 
             if (cinematic && blackouts != null)
             {

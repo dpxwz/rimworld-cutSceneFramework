@@ -19,6 +19,31 @@ namespace CutsceneFramework
         private readonly Dictionary<string, string> speakerNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> textVariables = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        internal CutsceneContext CopyForStage()
+        {
+            var copy = new CutsceneContext
+            {
+                RestoreCameraOverride = RestoreCameraOverride, RestoreTimeSpeedOverride = RestoreTimeSpeedOverride,
+                AllowEscSkipOverride = AllowEscSkipOverride, OnCompleted = OnCompleted, OnCancelled = OnCancelled,
+                OnFinished = OnFinished, OnEvent = OnEvent
+            };
+            foreach (var pair in localTargets) copy.localTargets.Add(pair.Key, pair.Value);
+            foreach (var pair in worldPositions) copy.worldPositions.Add(pair.Key, pair.Value);
+            foreach (var pair in speakerPawns) copy.speakerPawns.Add(pair.Key, pair.Value);
+            foreach (var pair in speakerPortraits) copy.speakerPortraits.Add(pair.Key, pair.Value);
+            foreach (var pair in speakerNames) copy.speakerNames.Add(pair.Key, pair.Value);
+            foreach (var pair in textVariables) copy.textVariables.Add(pair.Key, pair.Value);
+            return copy;
+        }
+
+        internal void BindActor(string id, Pawn pawn, string name)
+        {
+            localTargets.Remove(id);
+            speakerPortraits.Remove(id);
+            speakerPawns[id] = pawn;
+            speakerNames[id] = name;
+        }
+
         /// <summary>指定演出所在的地图；若为空则使用当前地图 Find.CurrentMap。</summary>
         public Map TargetMap { get; set; }
 

@@ -82,6 +82,11 @@ namespace CutsceneFramework
                 return false;
             }
 
+            if (def.StageError() is string error)
+            {
+                Log.Error($"[CutsceneFramework] {def.defName}: {error}");
+                return false;
+            }
             bool isOverlay = def.playbackMode == CutscenePlaybackMode.DialogueOverlay;
             Map initialMap = Find.CurrentMap;
             Map targetMap = context?.TargetMap ?? initialMap;
@@ -97,7 +102,8 @@ namespace CutsceneFramework
             TimeSpeed preTimeSpeed;
             bool preWorldRendered;
 
-            if (activeSession != null && !activeSession.IsDialogueOverlay && !isOverlay)
+            if (activeSession != null && !activeSession.IsDialogueOverlay && !isOverlay
+                && activeSession.Stage == null && def.scene == null && def.musicTrack.Count == 0)
             {
                 preCamPos = activeSession.InitialCameraRootPos;
                 preCamSize = activeSession.InitialCameraRootSize;
@@ -130,48 +136,71 @@ namespace CutsceneFramework
                 preTimeSpeed = Find.TickManager != null ? Find.TickManager.CurTimeSpeed : TimeSpeed.Normal;
             }
 
-            if (!isOverlay)
+            CutsceneStage stage = null;
+            CutsceneMusic music = null;
+            CutsceneSession session;
+            try
             {
-                if (WorldRendererUtility.WorldSelected)
+                if (def.musicTrack.Count > 0) music = new CutsceneMusic(def.musicTrack);
+                if (def.scene != null)
                 {
-                    CameraJumper.TryHideWorld();
+                    if (initialMap == null || MapGenerator.mapBeingGenerated != null)
+                        throw new InvalidOperationException("Stage requires a loaded source map.");
+                    context = context?.CopyForStage() ?? new CutsceneContext();
+                    stage = new CutsceneStage(initialMap);
+                    stage.Load(def, context);
+                    targetMap = stage.Map;
                 }
-
-                if (Find.CurrentMap != targetMap && Current.Game.Maps.Contains(targetMap))
-                {
-                    Current.Game.CurrentMap = targetMap;
-                }
-
-                if (Find.MainTabsRoot != null && Find.MainTabsRoot.OpenTab != null)
-                {
-                    Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
-                }
+                session = new CutsceneSession(def, context, targetMap, initialMap, preCamPos,
+                    preCamSize, preTimeSpeed, preWorldRendered) { Stage = stage, Music = music };
+                music?.Update(0);
             }
-
-            CutsceneSession session = new CutsceneSession(
-                def,
-                context,
-                targetMap,
-                initialMap,
-                preCamPos,
-                preCamSize,
-                preTimeSpeed,
-                preWorldRendered);
-
+            catch (Exception e)
+            {
+                Log.Error($"[CutsceneFramework] Failed to load {def.defName}: {e}");
+                CutsceneSession.ReleaseResources(music, stage);
+                return false;
+            }
             activeSession = session;
-
-            if (session.IsDialogueOverlay)
+            try
             {
-                ApplyOverlaySpeed(session);
-            }
-            else
-            {
-                if (session.PauseGame && Find.TickManager != null)
+                if (!isOverlay)
                 {
-                    Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+                    if (WorldRendererUtility.WorldSelected)
+                    {
+                        CameraJumper.TryHideWorld();
+                    }
+
+                    if (Find.CurrentMap != targetMap && Current.Game.Maps.Contains(targetMap))
+                    {
+                        Current.Game.CurrentMap = targetMap;
+                    }
+
+                    if (Find.MainTabsRoot != null && Find.MainTabsRoot.OpenTab != null)
+                    {
+                        Find.MainTabsRoot.EscapeCurrentTab(playSound: false);
+                    }
                 }
 
-                session.ApplyCurrentCamera();
+                if (session.IsDialogueOverlay)
+                {
+                    ApplyOverlaySpeed(session);
+                }
+                else
+                {
+                    if (session.PauseGame && Find.TickManager != null)
+                    {
+                        Find.TickManager.CurTimeSpeed = TimeSpeed.Paused;
+                    }
+
+                    session.ApplyCurrentCamera();
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Error($"[CutsceneFramework] Failed to start {def.defName}: {e}");
+                if (activeSession == session) Stop();
+                return false;
             }
 
             try
@@ -249,9 +278,15 @@ namespace CutsceneFramework
                 session.AppliedOverlaySpeed = null;
             }
 
-            if (session.TickFrame(RealTime.realDeltaTime) && activeSession == session)
+            try
             {
-                Stop(CutsceneEndReason.Completed);
+                if (session.TickFrame(RealTime.realDeltaTime) && activeSession == session)
+                    Stop(CutsceneEndReason.Completed);
+            }
+            catch (Exception e)
+            {
+                Log.Error($"[CutsceneFramework] Playback failed: {e}");
+                if (activeSession == session) Stop();
             }
         }
 
@@ -400,7 +435,7 @@ namespace CutsceneFramework
         {
             try
             {
-                if (session.RestoreCameraOnEnd)
+                if (session.Stage != null || session.RestoreCameraOnEnd)
                 {
                     if (session.InitialMap != null && Find.CurrentMap != session.InitialMap && Current.Game.Maps.Contains(session.InitialMap))
                     {
@@ -423,7 +458,7 @@ namespace CutsceneFramework
                 }
 
                 TickManager tickManager = Find.TickManager;
-                if (session.RestoreTimeSpeedOnEnd && tickManager != null
+                if ((session.Stage != null || session.RestoreTimeSpeedOnEnd) && tickManager != null
                     && (!session.IsDialogueOverlay || session.AppliedOverlaySpeed == tickManager.CurTimeSpeed))
                 {
                     tickManager.CurTimeSpeed = session.InitialTimeSpeed;

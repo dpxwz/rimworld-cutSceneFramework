@@ -48,6 +48,8 @@ namespace CutsceneFramework
 
         public CutsceneDef Def { get; }
         public CutsceneContext Context { get; }
+        internal CutsceneStage Stage { get; set; }
+        internal CutsceneMusic Music { get; set; }
         public Map TargetMap { get; }
         public bool IsDialogueOverlay { get; }
 
@@ -80,7 +82,7 @@ namespace CutsceneFramework
         private float nextTypewriterTickTime;
         private int nextAudioCueIndex;
 
-        public bool PauseGame => !IsDialogueOverlay && Def.pauseGame;
+        public bool PauseGame => !IsDialogueOverlay && (Stage != null || Def.pauseGame);
         public bool HideMotes => !IsDialogueOverlay && Def.hideMotes;
         public bool AllowEscSkip => IsDialogueOverlay || (Context.AllowEscSkipOverride ?? Def.allowEscSkip);
         public bool RestoreCameraOnEnd => !IsDialogueOverlay && (Context.RestoreCameraOverride ?? Def.restoreCameraOnEnd);
@@ -116,7 +118,7 @@ namespace CutsceneFramework
                 cameraEvaluator = new CameraTrackEvaluator(
                     def.trajectoryMode,
                     def.cameraTrack,
-                    initialCamPos,
+                    def.scene == null ? initialCamPos : targetMap.Center.ToVector3Shifted(),
                     initialCamSize,
                     def.blackouts);
             }
@@ -233,6 +235,8 @@ namespace CutsceneFramework
             CurrentTime = independentDialogueTimeline
                 ? Mathf.Min(presentationEndTime, CurrentTime + dt)
                 : dialogueTime;
+            Stage?.Update(CurrentTime, Context);
+            Music?.Update(CurrentTime);
             ProcessEventsUpTo(CurrentTime);
             if (IsFinished)
             {
@@ -268,6 +272,15 @@ namespace CutsceneFramework
         internal void MarkFinished()
         {
             IsFinished = true;
+            ReleaseResources(Music, Stage);
+        }
+
+        internal static void ReleaseResources(CutsceneMusic music, CutsceneStage stage)
+        {
+            try { music?.Dispose(); }
+            catch (Exception e) { Log.Error($"[CutsceneFramework] Music cleanup failed: {e}"); }
+            try { stage?.Dispose(); }
+            catch (Exception e) { Log.Error($"[CutsceneFramework] Stage cleanup failed: {e}"); }
         }
 
         public void ApplyCurrentCamera()
