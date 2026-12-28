@@ -87,7 +87,7 @@ namespace CutsceneFramework
                 Log.Error($"[CutsceneFramework] {def.defName}: {error}");
                 return false;
             }
-            bool isOverlay = def.playbackMode == CutscenePlaybackMode.DialogueOverlay;
+            bool isOverlay = def.IsOverlayPlayback;
             Map initialMap = Find.CurrentMap;
             Map targetMap = context?.TargetMap ?? initialMap;
             if (!isOverlay && targetMap == null)
@@ -235,6 +235,44 @@ namespace CutsceneFramework
             }
 
             InvokeEndCallbacks(ended, reason);
+        }
+
+        /// <summary>
+        /// 立即以默认非暂停叠层方式在屏幕顶部播放一条 Ace Combat 风格无线电字幕。
+        /// 风格上推荐：敌人用 Red（红色），玩家殖民者用 Blue（蓝色），盟友用 Green（绿色）。
+        /// </summary>
+        public static bool PlayAceCombatSubtitle(
+            string speaker,
+            string text,
+            AceCombatSubtitleColor color = AceCombatSubtitleColor.Blue,
+            float duration = 4f,
+            string bracketLeft = "<<",
+            string bracketRight = ">>",
+            float fadeIn = 0.25f,
+            float fadeOut = 0.35f,
+            float typewriterCharsPerSec = 0f,
+            string soundDefName = null,
+            CutsceneContext context = null)
+        {
+            CutsceneBuilder builder = CutsceneBuilder.CreateAceCombat("RuntimeAceCombatSubtitle")
+                .AddAceCombatSubtitle(
+                    startTime: 0f,
+                    duration: duration,
+                    speaker: speaker,
+                    text: text,
+                    color: color,
+                    bracketLeft: bracketLeft,
+                    bracketRight: bracketRight,
+                    fadeIn: fadeIn,
+                    fadeOut: fadeOut,
+                    typewriterCharsPerSec: typewriterCharsPerSec);
+
+            if (!string.IsNullOrEmpty(soundDefName))
+            {
+                builder.AddAudio(0f, soundDefName);
+            }
+
+            return builder.Play(context);
         }
 
         /// <summary>
@@ -410,7 +448,10 @@ namespace CutsceneFramework
             DialogueOverlaySpeed speed = session.Def.dialogueOverlaySpeed;
             if (speed == DialogueOverlaySpeed.UseModSetting)
             {
-                speed = CutsceneFrameworkMod.Settings.dialogueOverlaySpeed;
+                // Ace Combat 风格顶部字幕默认不暂停游戏，保持当前游戏速度直接叠层显示
+                speed = session.IsAceCombatOverlay
+                    ? DialogueOverlaySpeed.KeepCurrent
+                    : CutsceneFrameworkMod.Settings.dialogueOverlaySpeed;
             }
 
             switch (speed)

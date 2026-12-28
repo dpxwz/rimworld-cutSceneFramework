@@ -28,6 +28,14 @@ namespace CutsceneFramework
             return new CutsceneBuilder(defName);
         }
 
+        /// <summary>
+        /// 创建一个默认不暂停游戏、直接叠层显示的 Ace Combat 风格顶部字幕演出构建器。
+        /// </summary>
+        public static CutsceneBuilder CreateAceCombat(string defName = "RuntimeAceCombatOverlay")
+        {
+            return new CutsceneBuilder(defName).AsAceCombatOverlay();
+        }
+
         public CutsceneBuilder WithTotalDuration(float seconds)
         {
             def.totalDuration = seconds;
@@ -44,6 +52,16 @@ namespace CutsceneFramework
         public CutsceneBuilder AsDialogueOverlay(DialogueOverlaySpeed speed = DialogueOverlaySpeed.UseModSetting)
         {
             def.playbackMode = CutscenePlaybackMode.DialogueOverlay;
+            def.dialogueOverlaySpeed = speed;
+            return this;
+        }
+
+        /// <summary>
+        /// 设为 Ace Combat 风格顶部字幕叠层模式：默认保持当前游戏速度（不暂停游戏）直接叠层显示。
+        /// </summary>
+        public CutsceneBuilder AsAceCombatOverlay(DialogueOverlaySpeed speed = DialogueOverlaySpeed.KeepCurrent)
+        {
+            def.playbackMode = CutscenePlaybackMode.AceCombatOverlay;
             def.dialogueOverlaySpeed = speed;
             return this;
         }
@@ -404,6 +422,50 @@ namespace CutsceneFramework
                 alignment = alignment,
                 typewriterCharsPerSec = typewriterCharsPerSec
             });
+        }
+
+        /// <summary>
+        /// 添加一条 Ace Combat 风格顶部无线电字幕（默认顶部居中、第二行正文为白色、第一行呼号与第二行外框使用红/蓝/绿强调色）。
+        /// 风格上推荐：敌人用 Red（红色），玩家殖民者用 Blue（蓝色），盟友用 Green（绿色）。
+        /// 默认使用 "&lt;&lt;" 与 "&gt;&gt;" 作为第二行外框，可通过 bracketLeft / bracketRight 显式更换或设为空字符串隐藏。
+        /// </summary>
+        public CutsceneBuilder AddAceCombatSubtitle(
+            float startTime,
+            float duration,
+            string speaker,
+            string text,
+            AceCombatSubtitleColor color = AceCombatSubtitleColor.Blue,
+            string speakerKey = null,
+            string bracketLeft = "<<",
+            string bracketRight = ">>",
+            Color? textColor = null,
+            Color? customAccentColor = null,
+            CutsceneScreenAnchor anchor = CutsceneScreenAnchor.TopCenter,
+            Vector2? normalizedScreenPos = null,
+            int fontSize = 25,
+            int speakerFontSize = 0,
+            float fadeIn = 0.25f,
+            float fadeOut = 0.35f,
+            float typewriterCharsPerSec = 0f)
+        {
+            return AddSubtitle(CutsceneSubtitle.CreateAceCombat(
+                speaker: speaker,
+                text: text,
+                color: color,
+                startTime: startTime,
+                duration: duration,
+                bracketLeft: bracketLeft,
+                bracketRight: bracketRight,
+                speakerKey: speakerKey,
+                textColor: textColor,
+                customAccentColor: customAccentColor,
+                anchor: anchor,
+                screenPos: normalizedScreenPos,
+                fontSize: fontSize,
+                speakerFontSize: speakerFontSize,
+                fadeIn: fadeIn,
+                fadeOut: fadeOut,
+                typewriterCharsPerSec: typewriterCharsPerSec));
         }
 
         /// <summary>添加一条完整配置的字幕。</summary>

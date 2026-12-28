@@ -63,6 +63,7 @@ Play 和 CrossFade 都支持 `volume` 与 `loop`。音量还受 SongDef 和玩�
    - **`Play XML Demo: Cinematic Spline + Subtitles + RPG`**：演示纯 XML 定义的 Catmull-Rom 曲线运镜、多位置无背景电影字幕与交互式 RPG 对话框。
    - **`Play XML Demo: Bundled Font`** 用 Mod 自带的思源黑体显示中英文字幕、对话和名牌，并对比常规与加粗字幕。
    - **`Play XML Demo: Dialogue Overlay`** 会用同一句打字机字幕对比左对齐、居中和右对齐，再显示两句 RPG 对话。第一句可点击推进，全文显示 5 秒后也会自动进入第二句。逐字显现时可听到打字机音效，播放时仍可移动镜头、操作游戏 UI 和切换倍速。
+   - **`Play XML Demo: Ace Combat Top Subtitles`** 以不暂停游戏的顶栏叠层方式连续播放蓝（我方/殖民者）、绿（盟友）、红（敌人）三条 Ace Combat 风格顶部无线电字幕，并演示显式替换外框符号与绑定当前殖民者姓名。
    - **`Play XML Demo: Independent Dialogue Timeline`** 在第一句等待点击时继续运镜，第 2 秒播放提示音并显示上方字幕，第 5 秒字幕淡出。第二句关闭交互，全文显示 3 秒后自动推进。
    - **`Play Demo: Blackout & Gradient Camera Transition`**：专门演示渐变黑屏 + 全黑无痕跨区切镜、黑屏期间镜头边移动边渐亮、瞬间黑屏 + 黑屏上弹出交互 RPG 对话框。
    - **`Play XML Demo: Blackout Camera Shift`**：演示纯 XML `<blackouts>` 配置渐变黑屏换镜与闭幕黑屏。
@@ -108,6 +109,64 @@ C# 构建器可以调用 `.AsDialogueOverlay()`，并照常用 `.AddSubtitle(...
 - 倍速选项在开始时应用一次，玩家可随时改速或解除暂停。默认在结束时恢复叠层自动改过且播放期间未再改变的速度，可通过 `restoreTimeSpeedOnEnd` 关闭恢复。字幕和打字机按真实时间播放。
 - 按 `ESC` 关闭叠层。点击对话框可补全打字机或推进台词。字幕与对话可使用屏幕锚点，世界目标在对应地图可见时投影。
 - 叠层支持事件回调和音效。运镜、震屏、黑屏、屏幕渐变和宽银幕黑边仅用于电影式过场。`CutsceneManager.IsPlaying` 可查询任一模式的播放状态，`IsCinematicPlaying` 可查询电影式过场是否正在接管游戏。
+
+### Ace Combat 风格顶部字幕（预设模板）
+
+框架内置 **Ace Combat（皇牌空战）风格顶部无线电字幕**预设，默认**不暂停游戏、直接叠层显示**于屏幕顶部居中（叠层模式下自动避开顶栏殖民者头像）：
+
+- **默认配色**：第二行正文为白色；第一行呼号与第二行外框支持红 / 蓝 / 绿三种预设（`aceCombatColor`）：
+  - `Red`（红色）：风格上推荐用于**敌人 / 敌对单位**
+  - `Blue`（蓝色，默认）：风格上推荐用于**玩家殖民者 / 我方单位**
+  - `Green`（绿色）：风格上推荐用于**盟友 / 友军单位**
+  - 也可通过 `AceCombatSubtitleColors.ForPawn(pawn)` / `ForFaction(faction)` 按上述推荐风格自动推断颜色。
+- **默认外框**：第二行默认使用 `<<` 与 `>>` 作为外框，可通过 `bracketLeft` / `bracketRight` 显式更换（如 `[` / `]`、`「` / `」`），或设为空（XML 中 `<bracketLeft />`）隐藏。
+- **自动叠层不暂停**：将 `CutsceneDef` 的 `playbackMode` 设为 `AceCombatOverlay`，或编写仅包含 `<style>AceCombat</style>` 字幕的 `CutsceneDef`，默认均以不暂停游戏（`KeepCurrent`）直接叠层播放；如需在电影式过场中使用，只需在带镜头/舞台的 `CutsceneDef` 字幕条目上设置 `<style>AceCombat</style>`。
+
+XML 示例：
+
+```xml
+<CutsceneFramework.CutsceneDef>
+  <defName>MyMod_RadioComms</defName>
+  <playbackMode>AceCombatOverlay</playbackMode>
+  <subtitles>
+    <!-- 推荐配色：Blue=玩家殖民者，Green=盟友，Red=敌人 -->
+    <li>
+      <startTime>0</startTime>
+      <duration>4</duration>
+      <speaker>AWACS</speaker>
+      <text>Just a matter of time before it's checkmate...</text>
+      <aceCombatColor>Blue</aceCombatColor>
+    </li>
+    <li>
+      <startTime>4.3</startTime>
+      <duration>3.5</duration>
+      <speaker>Raider Ace</speaker>
+      <text>别得意得太早！</text>
+      <aceCombatColor>Red</aceCombatColor>
+      <bracketLeft>[</bracketLeft>
+      <bracketRight>]</bracketRight>
+    </li>
+  </subtitles>
+</CutsceneFramework.CutsceneDef>
+```
+
+C# 快捷调用与构建器示例：
+
+```csharp
+// 单条快捷播放（默认不暂停游戏、直接叠层显示）
+CutsceneManager.PlayAceCombatSubtitle(
+    speaker: "AWACS",
+    text: "Just a matter of time before it's checkmate...",
+    color: AceCombatSubtitleColor.Blue);
+
+// 多条连续编排（支持自定义外框与按阵营推断颜色）
+CutsceneBuilder.CreateAceCombat("MyMod_RadioSeq")
+    .AddAceCombatSubtitle(0f, 3.6f, "AWACS", "敌方先遣队已进入射程。", AceCombatSubtitleColor.Blue)
+    .AddAceCombatSubtitle(3.9f, 3.4f, "盟军支援", "正在赶往增援！", AceCombatSubtitleColor.Green)
+    .AddAceCombatSubtitle(7.6f, 3.4f, "突袭者头目", "碾碎他们！", AceCombatSubtitleColor.Red,
+        bracketLeft: "[", bracketRight: "]")
+    .Play();
+```
 
 ### 方式一：XML `CutsceneDef` 定义
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using RimWorld;
 using RimWorld.Planet;
 using UnityEngine;
@@ -142,12 +143,35 @@ namespace CutsceneFramework
             CutsceneContext context,
             Vector3 initialCamPos)
         {
-            DrawSubtitle(sub, displayMainText, fullMainText, formattedSubText, formattedSubText, alpha, letterboxBarHeight,
-                map, context, initialCamPos, defaultFont: null);
+            string resolvedSpeaker = null;
+            if (sub != null)
+            {
+                resolvedSpeaker = !string.IsNullOrEmpty(sub.speaker)
+                    ? context?.FormatText(sub.speaker) ?? sub.speaker
+                    : (context != null && context.TryGetSpeakerName(sub.speakerKey, out string ctxSpeaker) ? ctxSpeaker : null);
+            }
+
+            DrawSubtitle(
+                sub,
+                sub?.style ?? CutsceneSubtitleStyle.Default,
+                resolvedSpeaker,
+                displayMainText,
+                fullMainText,
+                formattedSubText,
+                formattedSubText,
+                alpha,
+                letterboxBarHeight,
+                map,
+                context,
+                initialCamPos,
+                isOverlay: false,
+                defaultFont: null);
         }
 
         internal static void DrawSubtitle(
             CutsceneSubtitle sub,
+            CutsceneSubtitleStyle effectiveStyle,
+            string resolvedSpeaker,
             string displayMainText,
             string fullMainText,
             string displaySubText,
@@ -157,9 +181,34 @@ namespace CutsceneFramework
             Map map,
             CutsceneContext context,
             Vector3 initialCamPos,
+            bool isOverlay,
             string defaultFont)
         {
-            if (sub == null || alpha <= 0.005f || string.IsNullOrEmpty(fullMainText))
+            if (sub == null || alpha <= 0.005f)
+            {
+                return;
+            }
+
+            if (effectiveStyle == CutsceneSubtitleStyle.AceCombat)
+            {
+                DrawAceCombatSubtitle(
+                    sub,
+                    resolvedSpeaker,
+                    displayMainText,
+                    fullMainText,
+                    displaySubText,
+                    fullSubText,
+                    alpha,
+                    letterboxBarHeight,
+                    map,
+                    context,
+                    initialCamPos,
+                    isOverlay,
+                    defaultFont);
+                return;
+            }
+
+            if (string.IsNullOrEmpty(fullMainText))
             {
                 return;
             }
@@ -180,9 +229,13 @@ namespace CutsceneFramework
                 secondaryHeight = Mathf.Max(sub.subFontSize + 6f, secondaryStyle.CalcHeight(new GUIContent(fullSubText), widthPx) + 2f) + 4f;
             }
 
+            CutsceneScreenAnchor resolvedAnchor = sub.anchor == CutsceneScreenAnchor.Auto
+                ? CutsceneScreenAnchor.BottomCenter
+                : sub.anchor;
+
             float totalHeight = mainHeight + secondaryHeight;
             Rect totalRect = ComputeOverlayRect(
-                sub.anchor,
+                resolvedAnchor,
                 sub.screenPos,
                 sub.pixelOffset,
                 sub.worldTarget,
@@ -203,6 +256,128 @@ namespace CutsceneFramework
             if (secondaryStyle != null)
             {
                 Rect subRect = new Rect(totalRect.x, mainRect.yMax + 4f, totalRect.width, secondaryHeight - 4f);
+                Color subFg = new Color(sub.color.r * 0.92f, sub.color.g * 0.92f, sub.color.b * 0.92f, sub.color.a * 0.88f * alpha);
+                DrawShadowedBorderlessText(subRect, displaySubText, secondaryStyle, subFg, sh);
+            }
+        }
+
+        /// <summary>
+        /// 绘制 Ace Combat 风格顶部无线电字幕：
+        /// 第一行为红/蓝/绿强调色呼号，第二行为白色正文配同色外框（默认 &lt;&lt; &gt;&gt;，支持显式更换或隐藏）。
+        /// </summary>
+        private static void DrawAceCombatSubtitle(
+            CutsceneSubtitle sub,
+            string resolvedSpeaker,
+            string displayMainText,
+            string fullMainText,
+            string displaySubText,
+            string fullSubText,
+            float alpha,
+            float letterboxBarHeight,
+            Map map,
+            CutsceneContext context,
+            Vector3 initialCamPos,
+            bool isOverlay,
+            string defaultFont)
+        {
+            bool hasSpeaker = !string.IsNullOrEmpty(resolvedSpeaker);
+            bool hasBody = !string.IsNullOrEmpty(fullMainText);
+            if (!hasSpeaker && !hasBody)
+            {
+                return;
+            }
+
+            float widthPx = sub.maxWidth <= 1.001f
+                ? Mathf.Clamp(UI.screenWidth * Mathf.Clamp(sub.maxWidth, 0.1f, 0.96f), 200f, UI.screenWidth - 40f)
+                : Mathf.Min(sub.maxWidth, UI.screenWidth - 40f);
+
+            Font font = CutsceneFontResolver.Resolve(sub.font, defaultFont);
+            Color accentBase = sub.ResolveAceCombatAccentColor();
+            Color accentFg = new Color(accentBase.r, accentBase.g, accentBase.b, accentBase.a * alpha);
+            Color bodyFg = new Color(sub.color.r, sub.color.g, sub.color.b, sub.color.a * alpha);
+            Color sh = new Color(sub.shadowColor.r, sub.shadowColor.g, sub.shadowColor.b, sub.shadowColor.a * alpha);
+
+            GUIStyle speakerStyle = null;
+            float speakerHeight = 0f;
+            if (hasSpeaker)
+            {
+                int speakerFontSize = sub.speakerFontSize > 0
+                    ? sub.speakerFontSize
+                    : Mathf.Clamp(Mathf.RoundToInt(sub.fontSize * 0.84f), 14, 48);
+                speakerStyle = GetStyle(font, speakerFontSize, FontStyle.Bold, sub.alignment, wordWrap: true);
+                speakerHeight = Mathf.Max(speakerFontSize + 6f, speakerStyle.CalcHeight(new GUIContent(resolvedSpeaker), widthPx) + 2f);
+            }
+
+            GUIStyle bodyStyle = null;
+            float bodyHeight = 0f;
+            string displayFramedBody = null;
+            if (hasBody)
+            {
+                string accentHex = ToHtmlRgba(accentFg);
+                string leftSegment = BuildAceCombatBracketSegment(sub.bracketLeft, accentHex, isLeft: true);
+                string rightSegment = BuildAceCombatBracketSegment(sub.bracketRight, accentHex, isLeft: false);
+                string fullFramedBody = leftSegment + fullMainText + rightSegment;
+                displayFramedBody = leftSegment + (displayMainText ?? string.Empty) + rightSegment;
+
+                bodyStyle = GetStyle(font, sub.fontSize, sub.fontStyle, sub.alignment, wordWrap: true);
+                bodyHeight = Mathf.Max(sub.fontSize + 8f, bodyStyle.CalcHeight(new GUIContent(fullFramedBody), widthPx) + 4f);
+            }
+
+            GUIStyle secondaryStyle = null;
+            float secondaryHeight = 0f;
+            if (!string.IsNullOrEmpty(fullSubText))
+            {
+                secondaryStyle = GetStyle(font, sub.subFontSize, FontStyle.Normal, sub.alignment, wordWrap: true);
+                secondaryHeight = Mathf.Max(sub.subFontSize + 6f, secondaryStyle.CalcHeight(new GUIContent(fullSubText), widthPx) + 2f) + 4f;
+            }
+
+            const float speakerToBodyGap = 2f;
+            float totalHeight = speakerHeight
+                + (hasSpeaker && hasBody ? speakerToBodyGap : 0f)
+                + bodyHeight
+                + secondaryHeight;
+
+            CutsceneScreenAnchor resolvedAnchor = sub.anchor == CutsceneScreenAnchor.Auto
+                ? CutsceneScreenAnchor.TopCenter
+                : sub.anchor;
+
+            float? topSafeYOverride = isOverlay && resolvedAnchor == CutsceneScreenAnchor.TopCenter
+                ? ComputeAceCombatOverlayTopY()
+                : (float?)null;
+
+            Rect totalRect = ComputeOverlayRect(
+                resolvedAnchor,
+                sub.screenPos,
+                sub.pixelOffset,
+                sub.worldTarget,
+                widthPx,
+                totalHeight,
+                letterboxBarHeight,
+                defaultBottomMargin: 34f,
+                map,
+                context,
+                initialCamPos,
+                topSafeYOverride);
+
+            float cursorY = totalRect.y;
+
+            if (hasSpeaker)
+            {
+                Rect speakerRect = new Rect(totalRect.x, cursorY, totalRect.width, speakerHeight);
+                DrawShadowedBorderlessText(speakerRect, resolvedSpeaker, speakerStyle, accentFg, sh);
+                cursorY += speakerHeight + (hasBody ? speakerToBodyGap : 0f);
+            }
+
+            if (hasBody)
+            {
+                Rect bodyRect = new Rect(totalRect.x, cursorY, totalRect.width, bodyHeight);
+                DrawShadowedBorderlessText(bodyRect, displayFramedBody, bodyStyle, bodyFg, sh);
+                cursorY += bodyHeight;
+            }
+
+            if (secondaryStyle != null)
+            {
+                Rect subRect = new Rect(totalRect.x, cursorY + 4f, totalRect.width, secondaryHeight - 4f);
                 Color subFg = new Color(sub.color.r * 0.92f, sub.color.g * 0.92f, sub.color.b * 0.92f, sub.color.a * 0.88f * alpha);
                 DrawShadowedBorderlessText(subRect, displaySubText, secondaryStyle, subFg, sh);
             }
@@ -463,7 +638,8 @@ namespace CutsceneFramework
             float defaultBottomMargin,
             Map map,
             CutsceneContext context,
-            Vector3 initialCamPos)
+            Vector3 initialCamPos,
+            float? topSafeYOverride = null)
         {
             float sw = UI.screenWidth;
             float sh = UI.screenHeight;
@@ -499,7 +675,7 @@ namespace CutsceneFramework
 
             // 3. 常用标准屏幕锚点预设
             const float edgeMarginX = 36f;
-            float topSafeY = letterboxBarHeight + 24f;
+            float topSafeY = topSafeYOverride ?? (letterboxBarHeight + 24f);
             float bottomSafeY = sh - letterboxBarHeight - defaultBottomMargin - height;
 
             switch (anchor)
@@ -554,25 +730,125 @@ namespace CutsceneFramework
             }
 
             Color prev = GUI.color;
+            string shadowText = StripColorTags(text);
 
             // 柔和远距离落影
             Color softDrop = new Color(shadowColor.r, shadowColor.g, shadowColor.b, shadowColor.a * 0.55f);
             GUI.color = softDrop;
-            GUI.Label(new Rect(rect.x + 2f, rect.y + 2.5f, rect.width, rect.height), text, style);
+            GUI.Label(new Rect(rect.x + 2f, rect.y + 2.5f, rect.width, rect.height), shadowText, style);
 
             // 四向清晰电影字幕描边（确保在雪地/沙漠/火焰等极亮地表上依然无底框清晰可读）
             Color crispOutline = new Color(shadowColor.r, shadowColor.g, shadowColor.b, shadowColor.a * 0.85f);
             GUI.color = crispOutline;
-            GUI.Label(new Rect(rect.x - outlinePx, rect.y, rect.width, rect.height), text, style);
-            GUI.Label(new Rect(rect.x + outlinePx, rect.y, rect.width, rect.height), text, style);
-            GUI.Label(new Rect(rect.x, rect.y - outlinePx, rect.width, rect.height), text, style);
-            GUI.Label(new Rect(rect.x, rect.y + outlinePx, rect.width, rect.height), text, style);
+            GUI.Label(new Rect(rect.x - outlinePx, rect.y, rect.width, rect.height), shadowText, style);
+            GUI.Label(new Rect(rect.x + outlinePx, rect.y, rect.width, rect.height), shadowText, style);
+            GUI.Label(new Rect(rect.x, rect.y - outlinePx, rect.width, rect.height), shadowText, style);
+            GUI.Label(new Rect(rect.x, rect.y + outlinePx, rect.width, rect.height), shadowText, style);
 
             // 主文字层
             GUI.color = textColor;
             GUI.Label(rect, text, style);
 
             GUI.color = prev;
+        }
+
+        private static float ComputeAceCombatOverlayTopY()
+        {
+            const float defaultTop = 28f;
+            if (Find.PlaySettings?.showColonistBar != true || Find.ColonistBar == null)
+            {
+                return defaultTop;
+            }
+
+            List<Vector2> drawLocs = Find.ColonistBar.DrawLocs;
+            if (drawLocs == null || drawLocs.Count == 0)
+            {
+                return defaultTop;
+            }
+
+            float maxY = 0f;
+            for (int i = 0; i < drawLocs.Count; i++)
+            {
+                if (drawLocs[i].y > maxY)
+                {
+                    maxY = drawLocs[i].y;
+                }
+            }
+
+            float scale = Mathf.Max(0.75f, Find.ColonistBar.Scale);
+            float barBottom = maxY + Find.ColonistBar.Size.y + 22f * scale;
+            return Mathf.Clamp(barBottom + 14f, defaultTop, Mathf.Max(defaultTop, UI.screenHeight * 0.32f));
+        }
+
+        private static string BuildAceCombatBracketSegment(string bracket, string accentHex, bool isLeft)
+        {
+            if (string.IsNullOrEmpty(bracket))
+            {
+                return string.Empty;
+            }
+
+            bool addGap = NeedsBracketGap(bracket, isLeft);
+            return isLeft
+                ? $"<color=#{accentHex}><b>{bracket}{(addGap ? " " : string.Empty)}</b></color>"
+                : $"<color=#{accentHex}><b>{(addGap ? " " : string.Empty)}{bracket}</b></color>";
+        }
+
+        private static bool NeedsBracketGap(string bracket, bool isLeft)
+        {
+            char edge = isLeft ? bracket[bracket.Length - 1] : bracket[0];
+            if (char.IsWhiteSpace(edge))
+            {
+                return false;
+            }
+            return "「『【《（〈」』】》）〉".IndexOf(edge) < 0;
+        }
+
+        private static string ToHtmlRgba(Color c)
+        {
+            int r = Mathf.Clamp(Mathf.RoundToInt(c.r * 255f), 0, 255);
+            int g = Mathf.Clamp(Mathf.RoundToInt(c.g * 255f), 0, 255);
+            int b = Mathf.Clamp(Mathf.RoundToInt(c.b * 255f), 0, 255);
+            int a = Mathf.Clamp(Mathf.RoundToInt(c.a * 255f), 0, 255);
+            return $"{r:X2}{g:X2}{b:X2}{a:X2}";
+        }
+
+        private static string StripColorTags(string text)
+        {
+            if (string.IsNullOrEmpty(text) || text.IndexOf('<') < 0)
+            {
+                return text;
+            }
+
+            StringBuilder sb = null;
+            int i = 0;
+            int len = text.Length;
+            while (i < len)
+            {
+                if (text[i] == '<')
+                {
+                    if (i + 8 <= len && string.Compare(text, i, "</color>", 0, 8, StringComparison.OrdinalIgnoreCase) == 0)
+                    {
+                        sb ??= new StringBuilder(text, 0, i, len);
+                        i += 8;
+                        continue;
+                    }
+                    if (i + 7 < len && string.Compare(text, i, "<color=", 0, 7, StringComparison.OrdinalIgnoreCase) == 0)
+                    {
+                        int close = text.IndexOf('>', i + 7);
+                        if (close > i)
+                        {
+                            sb ??= new StringBuilder(text, 0, i, len);
+                            i = close + 1;
+                            continue;
+                        }
+                    }
+                }
+
+                sb?.Append(text[i]);
+                i++;
+            }
+
+            return sb != null ? sb.ToString() : text;
         }
 
         private static void DrawRectOutline(Rect rect, Color color, float thickness)

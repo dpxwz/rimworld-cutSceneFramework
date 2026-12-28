@@ -52,6 +52,16 @@ namespace CutsceneFramework
             }
         }
 
+        [DebugAction(DebugCategory, "Play XML Demo: Ace Combat Top Subtitles", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 97)]
+        public static void PlayAceCombatRadioDemo()
+        {
+            Map map = Find.CurrentMap;
+            if (map != null)
+            {
+                CutsceneManager.Play("CF_Demo_AceCombatRadio", BuildSampleContextFromCurrentMap(map));
+            }
+        }
+
         [DebugAction(DebugCategory, "Play XML Demo: Independent Dialogue Timeline", allowedGameStates = AllowedGameStates.IsCurrentlyOnMap, displayPriority = 97)]
         public static void PlayIndependentDialogueDemo()
         {

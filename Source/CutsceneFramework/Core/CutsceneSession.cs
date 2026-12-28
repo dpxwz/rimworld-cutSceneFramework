@@ -20,7 +20,9 @@ namespace CutsceneFramework
         private sealed class SubtitleRuntimeState
         {
             public CutsceneSubtitle Def;
+            public CutsceneSubtitleStyle EffectiveStyle;
             public SoundDef TickSound;
+            public string ResolvedSpeaker;
             public string MainText;
             public string SecondaryText;
             public int TotalVisibleChars;
@@ -52,6 +54,7 @@ namespace CutsceneFramework
         internal CutsceneMusic Music { get; set; }
         public Map TargetMap { get; }
         public bool IsDialogueOverlay { get; }
+        public bool IsAceCombatOverlay { get; }
 
         public Vector3 InitialCameraRootPos { get; }
         public float InitialCameraRootSize { get; }
@@ -84,7 +87,7 @@ namespace CutsceneFramework
 
         public bool PauseGame => !IsDialogueOverlay && (Stage != null || Def.pauseGame);
         public bool HideMotes => !IsDialogueOverlay && Def.hideMotes;
-        public bool AllowEscSkip => IsDialogueOverlay || (Context.AllowEscSkipOverride ?? Def.allowEscSkip);
+        public bool AllowEscSkip => (IsDialogueOverlay && !IsAceCombatOverlay) || (Context.AllowEscSkipOverride ?? Def.allowEscSkip);
         public bool RestoreCameraOnEnd => !IsDialogueOverlay && (Context.RestoreCameraOverride ?? Def.restoreCameraOnEnd);
         public bool RestoreTimeSpeedOnEnd => Context?.RestoreTimeSpeedOverride ?? Def.restoreTimeSpeedOnEnd;
         /// <summary>对话时间轴是否暂停等待手动或超时推进。</summary>
@@ -105,7 +108,8 @@ namespace CutsceneFramework
             Def = def ?? throw new ArgumentNullException(nameof(def));
             Context = context ?? new CutsceneContext();
             TargetMap = targetMap;
-            IsDialogueOverlay = def.playbackMode == CutscenePlaybackMode.DialogueOverlay;
+            IsDialogueOverlay = def.IsOverlayPlayback;
+            IsAceCombatOverlay = def.IsAceCombatOverlay;
             independentDialogueTimeline = def.independentDialogueTimeline;
             InitialMap = initialMap;
             InitialCameraRootPos = initialCamPos;
@@ -153,6 +157,7 @@ namespace CutsceneFramework
                     subtitleStates.Add(new SubtitleRuntimeState
                     {
                         Def = sub,
+                        EffectiveStyle = Def.ResolveSubtitleStyle(sub),
                         TickSound = CutsceneSounds.Resolve(sub.tickSoundDefName)
                     });
                 }
@@ -373,7 +378,10 @@ namespace CutsceneFramework
                 CutsceneOverlayRenderer.DrawScreenFade(EvaluateCurtainColor(CurrentTime, coverOverlays: true));
             }
 
-            CutsceneOverlayRenderer.DrawEscSkipHint(Def, RealElapsedTime, letterboxH, AllowEscSkip);
+            if (!IsAceCombatOverlay)
+            {
+                CutsceneOverlayRenderer.DrawEscSkipHint(Def, RealElapsedTime, letterboxH, AllowEscSkip);
+            }
         }
 
         private void RefreshInteractiveDialogueGate(float dt, float unscaledDeltaTime)
@@ -721,7 +729,10 @@ namespace CutsceneFramework
             {
                 CutsceneSubtitle sub = st.Def;
                 float end = sub.startTime + Mathf.Max(0f, sub.duration);
-                if (presentationEnded || CurrentTime < sub.startTime || CurrentTime > end || string.IsNullOrEmpty(sub.text))
+                bool isAceCombat = st.EffectiveStyle == CutsceneSubtitleStyle.AceCombat;
+                bool hasContent = !string.IsNullOrEmpty(sub.text)
+                    || (isAceCombat && (!string.IsNullOrEmpty(sub.speaker) || !string.IsNullOrEmpty(sub.speakerKey)));
+                if (presentationEnded || CurrentTime < sub.startTime || CurrentTime > end || !hasContent)
                 {
                     st.Alpha = 0f;
                     continue;
@@ -733,10 +744,22 @@ namespace CutsceneFramework
                 float fadeOutAlpha = sub.fadeOut > 0.001f ? Mathf.Clamp01(remain / sub.fadeOut) : 1f;
                 st.Alpha = Mathf.Min(fadeInAlpha, fadeOutAlpha);
 
+                string fullSpeaker = !string.IsNullOrEmpty(sub.speaker)
+                    ? Context.FormatText(sub.speaker)
+                    : (Context.TryGetSpeakerName(sub.speakerKey, out string ctxSpeaker) ? ctxSpeaker : null);
                 string fullMain = Context.FormatText(sub.text);
                 string fullSecondary = Context.FormatText(sub.subText);
-                if (fullMain != st.MainText || fullSecondary != st.SecondaryText)
+
+                if (isAceCombat && string.IsNullOrEmpty(fullSpeaker) && !string.IsNullOrEmpty(fullSecondary))
                 {
+                    fullSpeaker = fullMain;
+                    fullMain = fullSecondary;
+                    fullSecondary = string.Empty;
+                }
+
+                if (fullSpeaker != st.ResolvedSpeaker || fullMain != st.MainText || fullSecondary != st.SecondaryText)
+                {
+                    st.ResolvedSpeaker = fullSpeaker;
                     st.MainText = fullMain;
                     st.SecondaryText = fullSecondary;
                     st.TotalVisibleChars = Mathf.Max(
@@ -759,13 +782,16 @@ namespace CutsceneFramework
         {
             foreach (SubtitleRuntimeState st in subtitleStates)
             {
-                if (st.Alpha <= 0.005f || string.IsNullOrEmpty(st.MainText))
+                bool isAceCombat = st.EffectiveStyle == CutsceneSubtitleStyle.AceCombat;
+                if (st.Alpha <= 0.005f || (string.IsNullOrEmpty(st.MainText) && (!isAceCombat || string.IsNullOrEmpty(st.ResolvedSpeaker))))
                 {
                     continue;
                 }
 
                 CutsceneOverlayRenderer.DrawSubtitle(
                     st.Def,
+                    st.EffectiveStyle,
+                    st.ResolvedSpeaker,
                     RichTextTypewriter.SubstringVisible(st.MainText, st.VisibleChars, out _),
                     st.MainText,
                     RichTextTypewriter.SubstringVisible(st.SecondaryText, st.VisibleChars, out _),
@@ -775,6 +801,7 @@ namespace CutsceneFramework
                     map,
                     Context,
                     InitialCameraRootPos,
+                    IsDialogueOverlay,
                     Def.font);
             }
         }

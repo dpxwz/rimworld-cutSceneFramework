@@ -11,7 +11,7 @@ namespace CutsceneFramework
     /// </summary>
     public class CutsceneDef : Def
     {
-        /// <summary>电影式过场，或保留游戏界面和控制权的字幕／对话叠层。</summary>
+        /// <summary>电影式过场、仅对话叠层，或 Ace Combat 风格顶部字幕叠层。</summary>
         public CutscenePlaybackMode playbackMode = CutscenePlaybackMode.Cinematic;
 
         /// <summary>仅对话叠层开始时的倍速策略，默认读取 Mod 设置。</summary>
@@ -85,11 +85,42 @@ namespace CutsceneFramework
         public List<ActorCue> actorTrack = new();
         public List<MusicCue> musicTrack = new();
 
+        internal bool IsAceCombatOnlyDef =>
+            playbackMode == CutscenePlaybackMode.Cinematic
+            && scene == null
+            && (actors == null || actors.Count == 0)
+            && (actorTrack == null || actorTrack.Count == 0)
+            && (cameraTrack == null || cameraTrack.Count == 0)
+            && (blackouts == null || blackouts.Count == 0)
+            && (screenFades == null || screenFades.Count == 0)
+            && (musicTrack == null || musicTrack.Count == 0)
+            && (dialogues == null || dialogues.Count == 0)
+            && subtitles != null && subtitles.Count > 0
+            && subtitles.TrueForAll(s => s == null || s.style == CutsceneSubtitleStyle.AceCombat)
+            && subtitles.Exists(s => s != null && s.style == CutsceneSubtitleStyle.AceCombat);
+
+        internal bool IsAceCombatOverlay =>
+            playbackMode == CutscenePlaybackMode.AceCombatOverlay || IsAceCombatOnlyDef;
+
+        internal bool IsOverlayPlayback =>
+            playbackMode == CutscenePlaybackMode.DialogueOverlay || IsAceCombatOverlay;
+
+        internal CutsceneSubtitleStyle ResolveSubtitleStyle(CutsceneSubtitle sub)
+        {
+            if (sub != null && sub.style == CutsceneSubtitleStyle.AceCombat)
+            {
+                return CutsceneSubtitleStyle.AceCombat;
+            }
+            return playbackMode == CutscenePlaybackMode.AceCombatOverlay
+                ? CutsceneSubtitleStyle.AceCombat
+                : CutsceneSubtitleStyle.Default;
+        }
+
         internal string StageError()
         {
             if (scene == null && (actors.Count > 0 || actorTrack.Count > 0))
                 return "actors and actorTrack require a scene.";
-            if (playbackMode == CutscenePlaybackMode.DialogueOverlay && (scene != null || musicTrack.Count > 0))
+            if (IsOverlayPlayback && (scene != null || musicTrack.Count > 0))
                 return "scene and musicTrack require cinematic playback.";
             if (musicTrack.Exists(c => c?.Valid != true))
                 return "Invalid musicTrack time, duration, volume or song.";
@@ -189,7 +220,7 @@ namespace CutsceneFramework
 
         internal float ComputePresentationDuration(float cameraTrackEndTime)
         {
-            bool cinematic = playbackMode != CutscenePlaybackMode.DialogueOverlay;
+            bool cinematic = !IsOverlayPlayback;
             float maxTime = cinematic ? cameraTrackEndTime : 0f;
 
             foreach (var cue in actorTrack)

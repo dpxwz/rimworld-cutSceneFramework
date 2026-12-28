@@ -390,4 +390,53 @@
     </dialogues>
   </CutsceneFramework.CutsceneDef>
 
+  <!--
+    Ace Combat 风格顶部无线电字幕演示：
+    - 默认不暂停游戏，直接叠层显示在顶部居中（自动避开顶栏殖民者头像）。
+    - 默认第二行正文为白色，第一行呼号与第二行外框（默认 << >>）使用红/蓝/绿强调色：
+      风格上推荐：Red（红色）= 敌人，Blue（蓝色）= 玩家殖民者，Green（绿色）= 盟友。
+    - 可通过 <bracketLeft> / <bracketRight> 显式更换或隐藏第二行外框。
+  -->
+  <CutsceneFramework.CutsceneDef>
+    <defName>CF_Demo_AceCombatRadio</defName>
+    <label>Ace Combat 风格顶部字幕演示</label>
+    <playbackMode>AceCombatOverlay</playbackMode>
+    <subtitles>
+      <!-- 蓝色：风格上推荐用于玩家殖民者 / 我方单位（默认 << >> 外框） -->
+      <li>
+        <startTime>0</startTime>
+        <duration>3.6</duration>
+        <speaker>AWACS</speaker>
+        <text>Just a matter of time before it's checkmate...</text>
+        <aceCombatColor>Blue</aceCombatColor>
+      </li>
+      <!-- 绿色：风格上推荐用于盟友 / 友军单位（默认 << >> 外框） -->
+      <li>
+        <startTime>3.9</startTime>
+        <duration>3.4</duration>
+        <speaker>友军空降支援</speaker>
+        <text>收到，先遣队已进入投放空域，正在压制外围火力！</text>
+        <aceCombatColor>Green</aceCombatColor>
+      </li>
+      <!-- 红色：风格上推荐用于敌人 / 敌对单位（默认 << >> 外框） -->
+      <li>
+        <startTime>7.6</startTime>
+        <duration>3.4</duration>
+        <speaker>红队突击手</speaker>
+        <text>别得意得太早，这片防线撑不过三分钟！</text>
+        <aceCombatColor>Red</aceCombatColor>
+      </li>
+      <!-- 显式更换第二行外框符号示例，并支持通过 speakerKey 动态绑定当前殖民者名字 -->
+      <li>
+        <startTime>11.3</startTime>
+        <duration>3.6</duration>
+        <speakerKey>hero</speakerKey>
+        <text>全体切换加密频道，准备反击。</text>
+        <aceCombatColor>Blue</aceCombatColor>
+        <bracketLeft>[</bracketLeft>
+        <bracketRight>]</bracketRight>
+      </li>
+    </subtitles>
+  </CutsceneFramework.CutsceneDef>
+
 </Defs>
